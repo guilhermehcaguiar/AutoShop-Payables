@@ -433,15 +433,15 @@ const [pdfPronto, setPdfPronto] = useState(null);
   // === RENDER ===
   return (
     <div className="space-y-6">
-      <section className="app-section"><div className="section-heading page-heading"><div><h2>Relatórios</h2><p>Confira o fluxo de caixa e os resultados do período.</p></div><Icon name="relatorios" size={24} className="subtle" /></div><div className="report-filters">
+      <section className="app-section"><div className="section-heading page-heading"><div><h1>Relatórios</h1><p>Confira o fluxo de caixa e os resultados do período.</p></div><Icon name="relatorios" size={24} className="subtle" /></div><div className="report-filters">
         <select aria-label="Mês do relatório" value={mes} onChange={(e) => { setMes(Number(e.target.value)); setDiaInicio(''); setDiaFim(''); }}
-          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
+          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
             <option key={m} value={m}>{new Date(ano, m - 1).toLocaleDateString('pt-BR', { month: 'long' }).replace(/^\w/, (c) => c.toUpperCase())}</option>
           ))}
         </select>
         <select aria-label="Ano do relatório" value={ano} onChange={(e) => { setAno(Number(e.target.value)); setDiaInicio(''); setDiaFim(''); }}
-          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
+          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
           {[...new Set([agora.getFullYear() - 1, agora.getFullYear(), agora.getFullYear() + 1, ano])].sort((a, b) => b - a).map((a) => (<option key={a} value={a}>{a}</option>))}
         </select>
         <div className="field"><label htmlFor="relatorio-inicio">De</label><input id="relatorio-inicio" type="date" value={dataFiltro(diaInicio)} onChange={e => alterarDataFiltro(true, e.target.value)} /></div>
@@ -531,7 +531,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
             <AccordionSection indice={3} icone="relatorios" titulo="Por Fornecedor / Categoria" descricao="Distribuição de gastos por fornecedor e categoria" aberto={secaoAberta === 3} onToggle={(i) => setSecaoAberta(secaoAberta === i ? null : i)}>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="fornecedores" size={16} className="inline-icon" /> Por Fornecedor</h4>
+                  <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="fornecedores" size={16} className="inline-icon" /> Por Fornecedor</h2>
                   {porFornecedor.length === 0 ? (
                     <p className="text-xs text-slate-500 italic">Nenhum dado no período.</p>
                   ) : (
@@ -553,7 +553,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="categoria" size={16} className="inline-icon" /> Por Categoria</h4>
+                  <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="categoria" size={16} className="inline-icon" /> Por Categoria</h2>
                   {porCategoria.length === 0 ? (
                     <p className="text-xs text-slate-500 italic">Nenhuma categoria no período.</p>
                   ) : (
@@ -583,7 +583,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
               <div className="flex items-center justify-between mb-4">
                 <p className="text-xs text-slate-400">Receitas e despesas do período</p>
                 <button onClick={exportarPDF} disabled={exportando || carregando || !!erroRelatorio}
-                  className="bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none disabled:opacity-50 text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
+                  className="bg-atend-verde hover:opacity-90 active:scale-[0.98] disabled:opacity-50 text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
                   {exportando ? 'Exportando...' : 'Exportar PDF'}
                 </button>
               </div>
@@ -666,7 +666,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
             <p className="text-xs text-slate-500 mb-6 truncate">{pdfPronto.nome}</p>
             <a href={pdfPronto.url} target="_blank" rel="noopener noreferrer"
               onClick={() => setTimeout(() => { URL.revokeObjectURL(pdfPronto.url); setPdfPronto(null); }, 5000)}
-              className="w-full flex items-center justify-center gap-2 bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-sm font-bold py-3 rounded-xl transition-all duration-200 shadow-lg shadow-atend-verde/10">
+              className="w-full flex items-center justify-center gap-2 bg-atend-verde hover:opacity-90 active:scale-[0.98] text-slate-950 text-sm font-bold py-3 rounded-xl transition-all duration-200 shadow-lg shadow-atend-verde/10">
               <Icon name="documento" size={18} /> Abrir PDF
             </a>
             <p className="text-xs text-slate-500 text-center mt-3">Toque em "Abrir" e depois no ícone de salvar no visualizador de PDF</p>

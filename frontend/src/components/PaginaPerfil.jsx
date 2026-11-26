@@ -40,7 +40,7 @@ function PaginaPerfil({ usuarioPerfil }) {
     <div className="max-w-2xl mx-auto">
       <div className="app-section">
         <div className="section-heading page-heading">
-          <div><h2>Meu Perfil</h2><p>Informações da sua conta</p></div>
+          <div><h1>Meu Perfil</h1><p>Informações da sua conta</p></div>
           <Icon name="usuario" size={24} className="subtle" />
         </div>
         <div className="px-6 py-5 space-y-4">
@@ -54,25 +54,25 @@ function PaginaPerfil({ usuarioPerfil }) {
             </div>
           </div>
           <div>
-            <h3 className="page-subheading"><Icon name="cadeado" size={18} />Alterar Senha</h3>
+            <h2 className="page-subheading"><Icon name="cadeado" size={18} />Alterar Senha</h2>
             <form onSubmit={handleAlterarSenha} className="space-y-4">
               <div className="field">
                 <label htmlFor="perfil-senha-atual">Senha Atual</label>
                 <input id="perfil-senha-atual" autoComplete="current-password" type="password" value={senhaAtual} onChange={(e) => setSenhaAtual(e.target.value)}
                   placeholder="Sua senha atual"
-                  className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" required />
+                  className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" required />
               </div>
               <div className="field">
                 <label htmlFor="perfil-senha-nova">Nova Senha</label>
                 <input id="perfil-senha-nova" autoComplete="new-password" type="password" value={senhaNova} onChange={(e) => setSenhaNova(e.target.value)}
                   placeholder="Nova senha"
-                  className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" required />
+                  className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" required />
               </div>
               <div className="field">
                 <label htmlFor="perfil-senha-confirmar">Confirmar Nova Senha</label>
                 <input id="perfil-senha-confirmar" autoComplete="new-password" type="password" value={confirmSenha} onChange={(e) => setConfirmSenha(e.target.value)}
                   placeholder="Repita a nova senha"
-                  className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" required />
+                  className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" required />
               </div>
               {msgSenha && (
                 <div role={senhaAlterada ? 'status' : 'alert'} className={`notice ${senhaAlterada ? 'notice-success' : 'notice-error'}`}>

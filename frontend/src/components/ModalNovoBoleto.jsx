@@ -43,7 +43,7 @@ export default function ModalNovoBoleto({ aberto, onFechar, onBoletoCriado, bole
   }, [form, editar, chave, contaSalva]);
   useEffect(() => {
     const controller = new AbortController();
-    Promise.allSettled([apiJson('/boletos/categorias-utilizadas', { signal: controller.signal }), apiJson('/fornecedores/', { signal: controller.signal })]).then(([c, f]) => {
+    Promise.allSettled([apiJson('/categorias/', { signal: controller.signal }), apiJson('/fornecedores/', { signal: controller.signal })]).then(([c, f]) => {
       if (controller.signal.aborted) return;
       if (c.status === 'fulfilled') setCategorias(c.value);
       if (f.status === 'fulfilled') setFornecedores(f.value);

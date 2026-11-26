@@ -15,8 +15,10 @@ class TestUsuarios:
         assert resp.json()["mensagem"] == "Usuário criado com sucesso!"
 
     def test_criar_usuario_username_duplicado(self, client, token_admin):
+        headers = {"Authorization": f"Bearer {token_admin}"}
+        username = client.get("/usuarios/me", headers=headers).json()["username"]
         resp = client.post("/usuarios/", json={
-            "nome": "X", "sexo": "F", "username": "admin_1", "senha": "x",
+            "nome": "X", "sexo": "F", "username": username, "senha": "x",
         })
         assert resp.status_code == 400
 

@@ -5,6 +5,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, validator, field_validator
 from passlib.context import CryptContext
 from database import get_connection, Base, engine, migrar, Config
+from contextlib import closing
+import categorias as catalogo
+from categorias import CategoriaBoleto, AlterarCategoria
 from jose import JWTError, ExpiredSignatureError, jwt
 import os
 import csv
@@ -127,10 +130,6 @@ class BoletoPagarLote(PagarBoleto):
 class BackupPayload(BaseModel):
     boletos: list[BoletoCreateBackup] | None = []
     fornecedores: list[FornecedorCreateBackup] | None = []
-
-class MesclarCategorias(BaseModel):
-    nome_antigo: str
-    nome_novo: str
 
 class MetaCreate(BaseModel):
     categoria: str
@@ -598,12 +597,25 @@ def exportar_csv(usuario: dict = Depends(get_usuario_logado)):
 
 @app.get("/categorias/")
 def listar_categorias(usuario: dict = Depends(get_usuario_logado)):
-    conexao = get_connection()
-    cursor = conexao.cursor()
-    cursor.execute("SELECT DISTINCT categoria FROM boletos WHERE categoria IS NOT NULL AND categoria != '' AND deletado_em IS NULL ORDER BY categoria")
-    categorias = [linha[0] for linha in cursor.fetchall()]
-    conexao.close()
-    return categorias
+    with closing(get_connection()) as conexao:
+        return catalogo.listar(conexao)
+
+
+@app.post("/categorias/", status_code=201)
+def criar_categoria(dados: CategoriaBoleto, admin: dict = Depends(get_current_admin_user)):
+    with closing(get_connection()) as conexao:
+        catalogo.criar(conexao, dados.nome)
+    registrar_auditoria("criar_categoria", "boleto", 0, admin["id"], dados.nome)
+    return {"nome": dados.nome}
+
+
+@app.patch("/categorias/")
+def renomear_categoria(dados: AlterarCategoria, admin: dict = Depends(get_current_admin_user)):
+    with closing(get_connection()) as conexao:
+        catalogo.alterar(conexao, dados.nome_antigo, dados.nome_novo)
+    registrar_auditoria("renomear_categoria", "boleto", 0, admin["id"], f"{dados.nome_antigo} → {dados.nome_novo}")
+    return {"nome": dados.nome_novo}
+
 
 @app.get("/relatorio/mensal")
 def relatorio_mensal(ano: int, mes: int, usuario: dict = Depends(get_usuario_logado)):
@@ -898,25 +910,12 @@ def deletar_meta(meta_id: int, usuario: dict = Depends(get_usuario_logado)):
         conexao.close()
 
 @app.post("/admin/mesclar-categorias")
-def mesclar_categorias(dados: MesclarCategorias, admin: dict = Depends(get_current_admin_user)):
-    conexao = get_connection()
-    try:
-        cursor = conexao.cursor()
-        cursor.execute(
-            "UPDATE boletos SET categoria = %s WHERE categoria = %s",
-            (dados.nome_novo, dados.nome_antigo)
-        )
-        conexao.commit()
-        registrar_auditoria(
-            "mesclar_categorias", "boleto", 0, admin["id"],
-            f"Categoria '{dados.nome_antigo}' mesclada para '{dados.nome_novo}'"
-        )
-        return {"mensagem": "Categorias mescladas com sucesso!"}
-    except Exception as e:
-        conexao.rollback()
-        raise HTTPException(status_code=500, detail=f"Falha ao mesclar categorias: {e}")
-    finally:
-        conexao.close()
+def mesclar_categorias(dados: AlterarCategoria, admin: dict = Depends(get_current_admin_user)):
+    with closing(get_connection()) as conexao:
+        catalogo.alterar(conexao, dados.nome_antigo, dados.nome_novo, mesclar=True)
+    registrar_auditoria("mesclar_categorias", "boleto", 0, admin["id"], f"{dados.nome_antigo} → {dados.nome_novo}")
+    return {"mensagem": "Categorias mescladas com sucesso!"}
+
 
 @app.post("/admin/restaurar-backup")
 def restaurar_backup(payload: BackupPayload, admin: dict = Depends(get_current_admin_user)):

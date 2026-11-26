@@ -152,7 +152,7 @@ function MetasPage({ mostrarToast }) {
 
   return (
     <div className="app-section">
-      <div className="section-heading page-heading"><div><h2>Metas por Categoria</h2><p>Defina limites mensais para cada categoria.</p></div><Icon name="metas" size={24} className="subtle" /></div>
+      <div className="section-heading page-heading"><div><h1>Metas por Categoria</h1><p>Defina limites mensais para cada categoria.</p></div><Icon name="metas" size={24} className="subtle" /></div>
 
         <div className="p-5 border-b border-atend-border">
           <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 items-end">
@@ -163,7 +163,7 @@ function MetasPage({ mostrarToast }) {
               <input type="text" value={categoria} onChange={(e) => setCategoria(e.target.value)}
                 placeholder="Ex: Aluguel, Água, Peças"
                 list="lista-categorias-meta"
-                className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" />
+                className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" />
               <datalist id="lista-categorias-meta">
                 {categorias.map((cat, i) => (<option key={i} value={cat} />))}
               </datalist>
@@ -172,12 +172,12 @@ function MetasPage({ mostrarToast }) {
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Limite Mensal (R$)</label>
               <input type="text" value={limiteMensal} onChange={(e) => setLimiteMensal(e.target.value)}
                 placeholder="Ex: 5000,00"
-                className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" />
+                className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" />
             </div>
             <div className="flex gap-2 w-full sm:w-auto">
               {editando && (
                 <button type="button" onClick={handleCancelarEdicao}
-                  className="bg-slate-800 hover:bg-slate-700 active:scale-[0.98] focus:outline-none text-slate-300 text-xs font-semibold px-4 py-2.5 rounded-lg transition-all duration-200 border border-slate-700 whitespace-nowrap">
+                  className="bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-300 text-xs font-semibold px-4 py-2.5 rounded-lg transition-all duration-200 border border-slate-700 whitespace-nowrap">
                   Cancelar
                 </button>
               )}

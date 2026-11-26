@@ -8,6 +8,7 @@ const paths = {
   ajustes: <><path d="M4 7h16M4 17h16" /><circle cx="8" cy="7" r="3" /><circle cx="16" cy="17" r="3" /></>,
   metas: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  painel: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></>,
   fechar: <path d="m6 6 12 12M6 18 18 6" />,
   mais: <path d="M12 5v14M5 12h14" />,
   busca: <><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></>,

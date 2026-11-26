@@ -89,6 +89,7 @@ try {
   await esperar('!!document.querySelector("#login-password")');
   console.log('Login carregado');
   await evaluate('document.fonts.ready');
+  await evaluate('Promise.all(document.getAnimations().map(animation => animation.finished)).then(() => true)');
   await screenshot('desktop');
   await viewport(360, 800, true);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
@@ -160,7 +161,8 @@ try {
     window.contas.push({ id: 5, fornecedor: 'Conta futura', valor: 600, vencimento: window.proximoMes, status: 'Pendente', categoria: 'Peças', codigo_barras: '' });
     window.lotes = []; window.cadastros = []; window.falharLote = true;
     window.fetch = async (url, options = {}) => {
-      const caminho = new URL(url, location.href).pathname;
+      const endereco = new URL(url, location.href);
+      const caminho = endereco.pathname;
       if (window.forcar401) return new Response(JSON.stringify({ detail: 'Sessão expirada' }), { status: 401 });
       if (caminho === '/login') return new Response(JSON.stringify({ access_token: 'teste-local', usuario: { nome: 'Teste', admin: true } }));
       if (caminho === '/boletos/recorrentes' && options.method === 'POST') {
@@ -181,8 +183,20 @@ try {
         return new Response(JSON.stringify({ id: 10 + window.cadastros.length }));
       }
       if (caminho === '/boletos/') return new Response(JSON.stringify(window.contas));
+      if (caminho === '/categorias/') {
+        window.categorias ||= [];
+        if (options.method === 'POST') window.categorias.push(JSON.parse(options.body).nome);
+        if (options.method === 'PATCH') {
+          const dados = JSON.parse(options.body);
+          window.categorias = window.categorias.map(nome => nome === dados.nome_antigo ? dados.nome_novo : nome);
+        }
+        return new Response(JSON.stringify([...new Set([...window.categorias, ...window.contas.map(b => b.categoria)])]));
+      }
       if (caminho === '/boletos/categorias-utilizadas') return new Response(JSON.stringify([...new Set(window.contas.map(b => b.categoria))]));
-      if (caminho === '/relatorio/mensal') return new Response(JSON.stringify({ total_pago: 200, total_pendente: 800, total_boletos: 4 }));
+      if (caminho === '/relatorio/mensal') {
+        window.ultimoDiaRelatorio = endereco.searchParams.get('dia_fim');
+        return new Response(JSON.stringify({ total_pago: 200, total_pendente: 800, total_boletos: 4 }));
+      }
       if (caminho === '/metas/') return new Response(JSON.stringify([{ id: 1, categoria: 'Peças', limite_mensal: 5000 }]));
       if (caminho === '/fornecedores/') return new Response(JSON.stringify([{ id: 1, nome: 'Peças Silva' }]));
       return new Response('[]');
@@ -196,7 +210,25 @@ try {
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".app-shell")).backgroundColor'), 'rgb(15, 17, 23)');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".app-section")).backgroundColor'), 'rgb(26, 29, 39)');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".app-sidebar")).backgroundColor'), 'rgb(26, 29, 39)');
+  await esperar('!document.querySelector("#app-sidebar").inert');
+  await evaluate('document.querySelector(".app-menu-toggle").click()');
+  await esperar('document.querySelector("#app-sidebar").classList.contains("sidebar-compact")');
+  assert.equal(await evaluate('document.querySelector(".app-menu-toggle").getAttribute("aria-expanded")'), 'false');
+  await evaluate('document.querySelector(".app-menu-toggle").click()');
+  await esperar('!document.querySelector("#app-sidebar").classList.contains("sidebar-compact")');
   await screenshot('dashboard-desktop');
+  await evaluate('document.querySelector("[aria-label=\\"Tema Claro\\"]").click()');
+  await esperar('document.documentElement.dataset.theme === "light"');
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".app-shell")).backgroundColor'), 'rgb(241, 245, 249)');
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".summary-card")).backgroundColor'), 'rgb(255, 255, 255)');
+  await screenshot('dashboard-claro');
+  await evaluate('document.querySelector("[aria-label=\\"Tema Escuro\\"]").click()');
+  for (const largura of [1024, 768, 390, 320]) {
+    await viewport(largura, 900, largura <= 390);
+    await esperar(`window.innerWidth === ${largura}`);
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
+  }
+  await viewport(1440, 900);
   assert.equal(await evaluate('document.getElementById("filtro-dia").getBoundingClientRect().height > 0'), true);
   assert.equal(await evaluate('document.getElementById("pesquisa-boletos").hidden'), true);
   assert.equal(await evaluate('document.getElementById("filtro-dia").type'), 'date');
@@ -263,7 +295,7 @@ try {
   assert.equal(await evaluate('window.cadastros[0].categoria'), 'Equipamentos');
   await viewport(360, 800, true);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
-  assert.equal(await evaluate('document.querySelector("#app-sidebar").inert'), true);
+  await esperar('document.querySelector("#app-sidebar").inert === true');
   await screenshot('boletos-mobile');
   assert.equal(await evaluate('document.getElementById("filtro-dia").getBoundingClientRect().height > 0'), true);
   await evaluate('document.querySelector("button[aria-label=\\"Pesquisar boletos\\"]").click()');
@@ -273,6 +305,9 @@ try {
   await evaluate('document.querySelector("button[aria-label=\\"Fechar pesquisa de boletos\\"]").click()');
   await clicarTexto('Mais');
   await esperar('document.querySelector("#app-sidebar").inert === false');
+  await esperar('document.activeElement.getAttribute("aria-label") === "Fechar menu"');
+  assert.equal(await evaluate('document.querySelector(".app-content").inert'), true);
+  await evaluate('Promise.all(document.getAnimations().map(animation => animation.finished)).then(() => true)');
   await screenshot('menu-mobile');
   // O botão da sidebar é o primeiro com este texto.
   await clicarTexto('Fornecedores');
@@ -280,7 +315,7 @@ try {
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
   await screenshot('fornecedores-mobile');
   await clicarTexto('Mais');
-  await clicarTexto('Boletos');
+  await evaluate('[...document.querySelectorAll("#app-sidebar .sidebar-nav-label")].find(e => e.textContent === "Boletos").closest("button").click()');
   await clicarTexto('Novo Boleto');
   await esperar('!!document.getElementById("boleto-fornecedor")');
   await esperar('[...document.querySelectorAll("#boleto-categorias option")].some(o => o.value === "Equipamentos")');
@@ -322,7 +357,7 @@ try {
     await viewport(360, 800, true);
     await clicarTexto('Mais');
     await clicarTexto(nome);
-    await esperar(`document.querySelector('.app-main h2')?.textContent === ${JSON.stringify(titulo)}`);
+    await esperar(`document.querySelector('.app-main h1')?.textContent === ${JSON.stringify(titulo)}`);
     await esperar('!document.querySelector(".app-main .animate-pulse")');
     assert.equal(await evaluate('/[\\u{1F300}-\\u{1FAFF}\\u2600-\\u27BF]/u.test(document.querySelector(".app-main").innerText)'), false);
     assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
@@ -333,11 +368,34 @@ try {
         assert.equal(await evaluate('document.querySelector("select[aria-label=\\"Mês do relatório\\"]").value'), '1');
         assert.equal(await evaluate('document.getElementById("relatorio-inicio").value'), '2027-01-15');
         await preencher('relatorio-fim', '2027-01-20');
+        await esperar('window.ultimoDiaRelatorio === "20"');
       }
+      await esperar('!!document.querySelector(".page-accordion-toggle")');
       await evaluate('document.querySelector(".page-accordion-toggle").click()');
       await esperar('document.querySelector(".page-accordion-toggle").getAttribute("aria-expanded") === "true"');
       assert.equal(await evaluate('document.querySelector(".page-accordion-region").inert'), false);
       assert.equal(await evaluate('!!document.querySelector(".page-accordion-icon svg")'), true);
+    }
+    if (nome === 'Administração') {
+      await clicarTexto('Categorias de boletosCrie, renomeie ou mescle categorias');
+      await esperar('[...document.querySelectorAll("button")].some(b => b.textContent === "Criar categoria")');
+      await clicarTexto('Criar categoria');
+      await preencher('gerenciar-categoria', 'Ferramentas');
+      await clicarTexto('Salvar categoria');
+      await esperar('!!document.querySelector(`button[aria-label="Renomear Ferramentas"]`)');
+      await evaluate('document.querySelector(`button[aria-label="Renomear Ferramentas"]`).click()');
+      await preencher('gerenciar-categoria', 'Ferramental');
+      await clicarTexto('Salvar categoria');
+      await esperar('window.categorias.includes("Ferramental") && !window.categorias.includes("Ferramentas")');
+      await clicarTexto('Mais');
+      await evaluate('[...document.querySelectorAll("#app-sidebar button")].find(b => b.textContent.startsWith("Boletos")).click()');
+      await clicarTexto('Novo Boleto');
+      await esperar('!!document.querySelector(`#boleto-categorias option[value="Ferramental"]`)');
+      await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await esperar('!document.querySelector("dialog[open]")');
+      await clicarTexto('Mais');
+      await clicarTexto('Administração');
+      await esperar('!!document.querySelector(".page-accordion-toggle")');
     }
     if (nome === 'Metas') {
       await clicarTexto('Peças');
