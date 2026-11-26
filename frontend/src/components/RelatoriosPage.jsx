@@ -1,7 +1,8 @@
 import Icon from './Icon.jsx';
 import AccordionSection from './AccordionSection.jsx';
 import { useState, useEffect, useCallback } from 'react';
-import { apiFetch, exigirSucesso } from '../api.js';
+import { apiJson } from '../api.js';
+import { consultarDre, consultarRelatorio, periodoRelatorio } from '../relatorios.js';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts';
 import { SkeletonResumo, SkeletonGrafico } from './Skeleton';
 import { jsPDF } from 'jspdf';
@@ -33,27 +34,9 @@ const [pdfPronto, setPdfPronto] = useState(null);
   // === EFFECTS / API ===
   const fetchRelatorio = useCallback(async (signal) => {
     setCarregando(true); setErroRelatorio('');
-    if (diaInicio && diaFim && Number(diaInicio) > Number(diaFim)) { setErroRelatorio('O dia inicial deve ser anterior ao dia final.'); setCarregando(false); return; }
-    const token = localStorage.getItem('token');
-    const paramsBase = new URLSearchParams({ ano, mes });
-    if (diaInicio) paramsBase.set('dia_inicio', diaInicio);
-    if (diaFim) paramsBase.set('dia_fim', diaFim);
-    const paramsF = new URLSearchParams(paramsBase);
-    const paramsC = new URLSearchParams(paramsBase);
-    if (filtroStatusRel) {
-      paramsF.set('status', filtroStatusRel);
-      paramsC.set('status', filtroStatusRel);
-    }
     try {
-      const [respM, respF, respC, respP, respE] = await Promise.all([
-        apiFetch(`/relatorio/mensal?${paramsBase}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/relatorio/fornecedores?${paramsF}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/relatorio/categorias?${paramsC}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/boletos/projecao-fluxo?${paramsBase}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/boletos/evolucao-mensal`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-      ]);
-      await Promise.all([respM, respF, respC, respP, respE].map(r => exigirSucesso(r)));
-      const [dadosM, dadosF, dadosC, dadosP, dadosE] = await Promise.all([respM, respF, respC, respP, respE].map(r => r.json()));
+      const periodo = periodoRelatorio(ano, mes, diaInicio, diaFim);
+      const [dadosM, dadosF, dadosC, dadosP, dadosE] = await consultarRelatorio(apiJson, periodo, filtroStatusRel, signal);
       if (signal?.aborted) return;
       setMensal(dadosM); setPorFornecedor(dadosF); setPorCategoria(dadosC); setProjecao(dadosP); setEvolucao(dadosE);
     } catch (e) { if (!signal?.aborted) setErroRelatorio(e.message); } finally { if (!signal?.aborted) setCarregando(false); }
@@ -105,22 +88,10 @@ const [pdfPronto, setPdfPronto] = useState(null);
       if (pdfWindow) pdfWindow.document.write('Carregando PDF...');
     }
     try {
-      const pdfParams = new URLSearchParams({ ano, mes });
-      if (diaInicio) pdfParams.set('dia_inicio', diaInicio);
-      if (diaFim) pdfParams.set('dia_fim', diaFim);
-      const [respM, respC] = await Promise.all([
-        apiFetch(`/relatorio/mensal?${pdfParams}`),
-        apiFetch(`/relatorio/categorias?${pdfParams}`),
-      ]);
-      await exigirSucesso(respC);
-      if (!respM.ok) { mostrarToast?.('Erro ao carregar dados', 'erro'); setExportando(false); return; }
-
-      const m = await respM.json();
-      const cats = respC.ok ? await respC.json() : [];
+      const periodo = periodoRelatorio(ano, mes, diaInicio, diaFim);
+      const [m, cats] = await consultarDre(apiJson, periodo);
       const totalGeral = (m.total_pago || 0) + (m.total_pendente || 0);
-
-      const totalDias = diaInicio && diaFim ? (parseInt(diaFim) - parseInt(diaInicio) + 1) : new Date(ano, mes, 0).getDate();
-      const mediaDiaria = totalDias > 0 ? totalGeral / totalDias : 0;
+      const mediaDiaria = totalGeral / periodo.dias;
       const maiorCat = (Array.isArray(cats) ? cats : []).reduce((max, c) => (c.total > (max?.total || 0) ? c : max), null);
 
       let doc;
@@ -239,9 +210,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
         doc.setFontSize(7);
         doc.setTextColor(100, 116, 139);
         const dataEmissao = new Date().toLocaleDateString('pt-BR');
-        const periodoLabel = diaInicio && diaFim
-          ? `${diaInicio}/${diaFim} ${nomeMes} ${ano}`
-          : `${nomeMes} ${ano}`;
+        const periodoLabel = [periodo.intervalo, nomeMes, ano].filter(Boolean).join(' ');
         doc.text(`Emissão: ${dataEmissao}`, ml, y);
         doc.text(`Período: ${periodoLabel}`, ml + cw, y, { align: 'right' });
 
@@ -295,7 +264,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
         doc.setTextColor(46, 204, 113);
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
-        doc.text('Boletos no Mês', innerX + colPad, ry + 4);
+        doc.text('Boletos no período', innerX + colPad, ry + 4);
         doc.text(String(m.total_boletos || 0), innerX + innerW - colPad, ry + 4, { align: 'right' });
         ry += dataRowH + 1;
 
@@ -345,7 +314,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
         checkPageBreak(resumoH + 14);
         const maxCatName = maiorCat?.categoria || '—';
         const maxCatVal = maiorCat?.total ? fmt(Number(maiorCat.total)) : '—';
-        sectionTitle('Resumo do Mês', y);
+        sectionTitle('Resumo do período', y);
         y += 11;
         card(ml, cw, resumoH, y);
         const rsY = y + 3;
@@ -465,7 +434,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
               className="summary-card report-summary group">
               <div className="summary-label"><span>Total Pago</span><Icon name="check" /></div>
               <p className={`text-2xl font-extrabold tracking-tight ${filtroStatusRel === 'Pago' ? 'text-atend-verde' : 'text-white group-hover:text-atend-verde group-active:text-atend-verde'} transition-colors`}>{mensal ? formatar(mensal.total_pago) : 'R$ 0,00'}</p>
-              <p className="text-xs text-slate-500 mt-1">{mensal?.total_boletos || 0} boletos no mês</p>
+              <p className="text-xs text-slate-500 mt-1">{mensal?.total_boletos || 0} boletos no período</p>
             </button>
             <button type="button" onClick={() => setFiltroStatusRel(filtroStatusRel === 'Pendente' ? '' : 'Pendente')} aria-pressed={filtroStatusRel === 'Pendente'}
               className="summary-card report-summary warning group">
@@ -615,7 +584,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
                       </td>
                     </tr>
                     <tr className="border-t-2 border-atend-border/80">
-                      <td className="px-4 py-3 font-semibold text-white">Boletos no Mês</td>
+                      <td className="px-4 py-3 font-semibold text-white">Boletos no período</td>
                       <td className="px-4 py-3 text-right font-semibold text-white">{mensal?.total_boletos || 0}</td>
                     </tr>
                   </tbody>

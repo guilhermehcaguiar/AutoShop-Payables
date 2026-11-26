@@ -87,6 +87,7 @@ try {
   await viewport(1440, 900);
   await cdp('Page.navigate', { url: 'http://127.0.0.1:' + server.httpServer.address().port });
   await esperar('!!document.querySelector("#login-password")');
+  assert.equal(await evaluate('document.querySelector("#login-heading").textContent'), 'Gestão financeira');
   console.log('Login carregado');
   await evaluate('document.fonts.ready');
   await evaluate('Promise.all(document.getAnimations().map(animation => animation.finished)).then(() => true)');
@@ -167,6 +168,7 @@ try {
       if (caminho === '/login') return new Response(JSON.stringify({ access_token: 'teste-local', usuario: { nome: 'Teste', admin: true } }));
       if (caminho === '/boletos/recorrentes' && options.method === 'POST') {
         window.modelos = (window.modelos || 0) + 1;
+        if (window.expirarModelo) return new Response(JSON.stringify({ detail: 'Sessão expirada' }), { status: 401 });
         if (window.falharModelo) return new Response(JSON.stringify({ detail: 'Modelo não salvo' }), { status: 503 });
         return new Response(JSON.stringify({ id: 1 }));
       }
@@ -347,11 +349,26 @@ try {
   await evaluate('window.falharModelo = true; document.querySelector("dialog[open] form").requestSubmit()');
   await esperar('document.body.innerText.includes("A conta foi salva") && document.body.innerText.includes("Modelo não salvo")');
   const cadastrosAntesRetry = await evaluate('window.cadastros.length');
-  await evaluate('window.falharModelo = false');
+  await evaluate('document.querySelector("dialog[open] .dialog-header button").click()');
+  await esperar('!document.querySelector("dialog[open]")');
+  await clicarTexto('Novo Boleto');
+  await esperar('document.querySelector("dialog[open]")?.innerText.includes("A conta foi salva")');
+  await evaluate('window.falharModelo = false; window.expirarModelo = true');
+  await clicarTexto('Tentar salvar modelo');
+  await esperar('!!document.querySelector(".login-error")');
+  assert.equal(await evaluate('JSON.parse(sessionStorage.getItem("atend-rascunho-teste")).contaSalva'), true);
+  await evaluate('window.expirarModelo = false');
+  await preencher('login-username', 'teste');
+  await preencher('login-password', 'senha');
+  await evaluate('document.querySelector("form").requestSubmit()');
+  await esperar('!document.querySelector(".login-page")');
+  await clicarTexto('Novo Boleto');
+  await esperar('document.querySelector("dialog[open]")?.innerText.includes("A conta foi salva")');
   await clicarTexto('Tentar salvar modelo');
   await esperar('!document.querySelector("dialog[open]")');
   assert.equal(await evaluate('window.cadastros.length'), cadastrosAntesRetry);
-  assert.equal(await evaluate('window.modelos'), 2);
+  assert.equal(await evaluate('window.modelos'), 3);
+  assert.equal(await evaluate('sessionStorage.getItem("atend-rascunho-teste")'), null);
   await evaluate('document.querySelector(".app-toast button")?.click()');
   // As páginas compartilham ícones SVG e seções acessíveis, sem mudar a paleta.
   for (const [nome, titulo, captura] of [
@@ -382,6 +399,21 @@ try {
       await esperar('document.querySelector(".page-accordion-toggle").getAttribute("aria-expanded") === "true"');
       assert.equal(await evaluate('document.querySelector(".page-accordion-region").inert'), false);
       assert.equal(await evaluate('!!document.querySelector(".page-accordion-icon svg")'), true);
+    }
+    if (nome === 'Relatórios') {
+      await clicarTexto('Demonstrativo do Resultado (DRE)Resumo financeiro do período');
+      await evaluate(`(() => {
+        const criarUrl = URL.createObjectURL;
+        URL.createObjectURL = objeto => {
+          if (objeto.type === 'application/pdf') window.pdfExportado = objeto;
+          return criarUrl.call(URL, objeto);
+        };
+      })()`);
+      await clicarTexto('Exportar PDF');
+      await esperar('!!window.pdfExportado');
+      const pdf = await evaluate('window.pdfExportado.text()');
+      assert.ok(pdf.startsWith('%PDF-'));
+      assert.ok(pdf.includes('15/20 Janeiro 2027'));
     }
     if (nome === 'Administração') {
       await clicarTexto('Categorias de boletosCrie, renomeie ou mescle categorias');

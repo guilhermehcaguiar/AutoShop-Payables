@@ -7,6 +7,8 @@ from passlib.context import CryptContext
 from database import get_connection, Base, engine, migrar, Config
 from contextlib import closing
 import categorias as catalogo
+import relatorios
+import pagamentos
 from categorias import CategoriaBoleto, AlterarCategoria
 from jose import JWTError, ExpiredSignatureError, jwt
 import os
@@ -513,27 +515,8 @@ def editar_boleto(boleto_id: int, dados: BoletoUpdate, usuario: dict = Depends(g
     return {"mensagem": "Boleto atualizado com sucesso!"}
 
 def registrar_pagamentos(ids: list[int], dados: PagarBoleto, usuario: dict):
-    ids = sorted(set(ids))
-    if not ids or any(bid <= 0 for bid in ids):
-        raise HTTPException(status_code=400, detail="Selecione pelo menos um boleto v?lido")
-    conexao = get_connection()
-    try:
-        cursor = conexao.cursor()
-        placeholders = ",".join(["%s"] * len(ids))
-        cursor.execute(f"SELECT id, status FROM boletos WHERE id IN ({placeholders}) AND deletado_em IS NULL ORDER BY id FOR UPDATE", tuple(ids))
-        encontrados = cursor.fetchall()
-        if len(encontrados) != len(ids):
-            raise HTTPException(status_code=404, detail="Uma conta n?o est? mais dispon?vel. Atualize a lista antes de confirmar.")
-        if any(linha[1] == 'Pago' for linha in encontrados):
-            raise HTTPException(status_code=409, detail="Uma conta j? foi paga. Atualize a lista antes de confirmar.")
-        data = datetime.combine(dados.data_pagamento, datetime.min.time()) if dados.data_pagamento else agora_br().replace(tzinfo=None)
-        cursor.execute(f"UPDATE boletos SET status = 'Pago', metodo_pagamento = COALESCE(%s, metodo_pagamento), banco = COALESCE(%s, banco), data_pagamento = %s, pago_por = %s WHERE id IN ({placeholders})", (dados.metodo_pagamento, dados.banco, data, usuario['id'], *ids))
-        conexao.commit()
-    except Exception:
-        conexao.rollback()
-        raise
-    finally:
-        conexao.close()
+    ids, data = pagamentos.registrar(get_connection, ids, dados, usuario["id"], agora_br())
+    # A auditoria permanece independente da transação do pagamento.
     for bid in ids:
         registrar_auditoria("pagar", "boleto", bid, usuario["id"], f"Pagamento registrado em {data.date().isoformat()}")
     return {"mensagem": f"{len(ids)} pagamento(s) registrado(s)", "ids": ids, "quantidade": len(ids)}
@@ -618,88 +601,36 @@ def renomear_categoria(dados: AlterarCategoria, admin: dict = Depends(get_curren
 
 
 @app.get("/relatorio/mensal")
-def relatorio_mensal(ano: int, mes: int, usuario: dict = Depends(get_usuario_logado)):
-    inicio = f"{ano:04d}-{mes:02d}-01"
-    if mes == 12:
-        fim = f"{ano+1:04d}-01-01"
-    else:
-        fim = f"{ano:04d}-{mes+1:02d}-01"
+def relatorio_mensal(
+    ano: int, mes: int, dia_inicio: int | None = None, dia_fim: int | None = None,
+    usuario: dict = Depends(get_usuario_logado),
+):
+    intervalo = relatorios.periodo(ano, mes, dia_inicio, dia_fim)
+    with closing(get_connection()) as conexao, conexao.cursor() as cursor:
+        return {"ano": ano, "mes": mes, **relatorios.mensal(cursor, intervalo)}
 
-    conexao = get_connection()
-    cursor = conexao.cursor()
-
-    cursor.execute("""
-        SELECT COALESCE(SUM(valor), 0) FROM boletos
-        WHERE vencimento >= %s AND vencimento < %s AND status = 'Pago' AND deletado_em IS NULL
-    """, (inicio, fim))
-    total_pago = cursor.fetchone()[0]
-
-    cursor.execute("""
-        SELECT COALESCE(SUM(valor), 0) FROM boletos
-        WHERE vencimento >= %s AND vencimento < %s AND status != 'Pago' AND deletado_em IS NULL
-    """, (inicio, fim))
-    total_pendente = cursor.fetchone()[0]
-
-    cursor.execute("""
-        SELECT COALESCE(COUNT(*), 0) FROM boletos
-        WHERE vencimento >= %s AND vencimento < %s AND deletado_em IS NULL
-    """, (inicio, fim))
-    total_boletos = cursor.fetchone()[0]
-
-    conexao.close()
-    return {"ano": ano, "mes": mes, "total_pago": total_pago, "total_pendente": total_pendente, "total_boletos": total_boletos}
 
 @app.get("/relatorio/fornecedores")
-def relatorio_fornecedores(ano: int, mes: int, status: str | None = None, usuario: dict = Depends(get_usuario_logado)):
-    inicio = f"{ano:04d}-{mes:02d}-01"
-    if mes == 12:
-        fim = f"{ano+1:04d}-01-01"
-    else:
-        fim = f"{ano:04d}-{mes+1:02d}-01"
+def relatorio_fornecedores(
+    ano: int, mes: int, status: str | None = None,
+    dia_inicio: int | None = None, dia_fim: int | None = None,
+    usuario: dict = Depends(get_usuario_logado),
+):
+    intervalo = relatorios.periodo(ano, mes, dia_inicio, dia_fim)
+    with closing(get_connection()) as conexao, conexao.cursor() as cursor:
+        return relatorios.agrupado(cursor, intervalo, "fornecedor", status)
 
-    conexao = get_connection()
-    cursor = conexao.cursor()
-    if status:
-        cursor.execute("""
-            SELECT fornecedor, COALESCE(SUM(valor), 0), COUNT(*)
-            FROM boletos WHERE vencimento >= %s AND vencimento < %s AND status = %s AND deletado_em IS NULL
-            GROUP BY fornecedor ORDER BY SUM(valor) DESC
-        """, (inicio, fim, status))
-    else:
-        cursor.execute("""
-            SELECT fornecedor, COALESCE(SUM(valor), 0), COUNT(*)
-            FROM boletos WHERE vencimento >= %s AND vencimento < %s AND deletado_em IS NULL
-            GROUP BY fornecedor ORDER BY SUM(valor) DESC
-        """, (inicio, fim))
-    dados = [{"fornecedor": l[0], "total": l[1], "quantidade": l[2]} for l in cursor.fetchall()]
-    conexao.close()
-    return dados
 
 @app.get("/relatorio/categorias")
-def relatorio_categorias(ano: int, mes: int, status: str | None = None, usuario: dict = Depends(get_usuario_logado)):
-    inicio = f"{ano:04d}-{mes:02d}-01"
-    if mes == 12:
-        fim = f"{ano+1:04d}-01-01"
-    else:
-        fim = f"{ano:04d}-{mes+1:02d}-01"
+def relatorio_categorias(
+    ano: int, mes: int, status: str | None = None,
+    dia_inicio: int | None = None, dia_fim: int | None = None,
+    usuario: dict = Depends(get_usuario_logado),
+):
+    intervalo = relatorios.periodo(ano, mes, dia_inicio, dia_fim)
+    with closing(get_connection()) as conexao, conexao.cursor() as cursor:
+        return relatorios.agrupado(cursor, intervalo, "categoria", status)
 
-    conexao = get_connection()
-    cursor = conexao.cursor()
-    if status:
-        cursor.execute("""
-            SELECT COALESCE(categoria, 'Sem categoria'), COALESCE(SUM(valor), 0), COUNT(*)
-            FROM boletos WHERE vencimento >= %s AND vencimento < %s AND status = %s AND deletado_em IS NULL
-            GROUP BY categoria ORDER BY SUM(valor) DESC
-        """, (inicio, fim, status))
-    else:
-        cursor.execute("""
-            SELECT COALESCE(categoria, 'Sem categoria'), COALESCE(SUM(valor), 0), COUNT(*)
-            FROM boletos WHERE vencimento >= %s AND vencimento < %s AND deletado_em IS NULL
-            GROUP BY categoria ORDER BY SUM(valor) DESC
-        """, (inicio, fim))
-    dados = [{"categoria": l[0], "total": l[1], "quantidade": l[2]} for l in cursor.fetchall()]
-    conexao.close()
-    return dados
 
 @app.get("/auditoria/")
 def listar_auditoria(usuario: dict = Depends(get_usuario_logado)):
@@ -740,22 +671,7 @@ def categorias_utilizadas(usuario: dict = Depends(get_usuario_logado)):
 
 @app.patch("/boletos/{boleto_id}/desfazer-pagamento")
 def desfazer_pagamento(boleto_id: int, usuario: dict = Depends(get_usuario_logado)):
-    conexao = get_connection()
-    cursor = conexao.cursor()
-    cursor.execute("SELECT id, status FROM boletos WHERE id = %s AND deletado_em IS NULL", (boleto_id,))
-    boleto = cursor.fetchone()
-    if not boleto:
-        conexao.close()
-        raise HTTPException(status_code=404, detail="Boleto não encontrado")
-    if boleto[1] != "Pago":
-        conexao.close()
-        raise HTTPException(status_code=400, detail="Apenas boletos com status 'Pago' podem ter o pagamento desfeito")
-    cursor.execute(
-        "UPDATE boletos SET status = 'Pendente', metodo_pagamento = NULL, banco = NULL, data_pagamento = NULL, pago_por = NULL WHERE id = %s",
-        (boleto_id,)
-    )
-    conexao.commit()
-    conexao.close()
+    pagamentos.desfazer(get_connection, boleto_id)
     registrar_auditoria("desfazer_pagamento", "boleto", boleto_id, usuario["id"], "Pagamento desfeito")
     return {"mensagem": "Pagamento desfeito com sucesso! Boleto retornou para 'Pendente'."}
 
@@ -768,72 +684,12 @@ def projecao_fluxo(
     usuario: dict = Depends(get_usuario_logado)
 ):
     hoje = agora_br()
-    ano_alvo = ano if ano is not None else hoje.year
-    mes_alvo = mes if mes is not None else hoje.month
+    ano = hoje.year if ano is None else ano
+    mes = hoje.month if mes is None else mes
+    intervalo = relatorios.periodo(ano, mes, dia_inicio, dia_fim)
+    with closing(get_connection()) as conexao, conexao.cursor() as cursor:
+        return relatorios.projecao(cursor, ano, mes, intervalo)
 
-    _, ultimo_dia = monthrange(ano_alvo, mes_alvo)
-
-    d_inicio = dia_inicio if dia_inicio is not None else 1
-    d_fim = dia_fim if dia_fim is not None else ultimo_dia
-
-    def data_str(d):
-        return f"{ano_alvo:04d}-{mes_alvo:02d}-{d:02d}"
-
-    conexao = get_connection()
-    cursor = conexao.cursor()
-
-    semanas = [
-        ("Semana 1", 1, 7),
-        ("Semana 2", 8, 14),
-        ("Semana 3", 15, 21),
-        ("Semana 4", 22, ultimo_dia),
-    ]
-
-    resultado = {}
-
-    for nome_semana, s1, s2 in semanas:
-        if s1 > ultimo_dia:
-            continue
-        s2_real = min(s2, ultimo_dia)
-        if s2_real < d_inicio or s1 > d_fim:
-            continue
-        dt_inicio = data_str(max(s1, d_inicio))
-        dt_fim = data_str(min(s2_real, d_fim) + 1)
-        cursor.execute(
-            """
-            SELECT COALESCE(categoria, 'Sem categoria'), COALESCE(SUM(valor), 0), COUNT(*)
-            FROM boletos
-            WHERE vencimento >= %s AND vencimento < %s AND status = 'Pendente' AND deletado_em IS NULL
-            GROUP BY categoria ORDER BY categoria
-            """,
-            (dt_inicio, dt_fim)
-        )
-        categorias = [{"categoria": l[0], "total": l[1], "quantidade": l[2]} for l in cursor.fetchall()]
-        resultado[nome_semana] = categorias
-
-    for offset, nome_mes in [(1, "Mês 2"), (2, "Mês 3")]:
-        mes_prox = mes_alvo + offset
-        ano_prox = ano_alvo
-        while mes_prox > 12:
-            mes_prox -= 12
-            ano_prox += 1
-        _, ultimo_dia_prox = monthrange(ano_prox, mes_prox)
-        inicio_prox = f"{ano_prox:04d}-{mes_prox:02d}-01"
-        fim_prox = f"{ano_prox:04d}-{mes_prox:02d}-{ultimo_dia_prox + 1:02d}" if mes_prox < 12 else f"{ano_prox + 1:04d}-01-01"
-        cursor.execute(
-            """
-            SELECT COALESCE(categoria, 'Sem categoria'), COALESCE(SUM(valor), 0), COUNT(*)
-            FROM boletos
-            WHERE vencimento >= %s AND vencimento < %s AND status = 'Pendente' AND deletado_em IS NULL
-            GROUP BY categoria ORDER BY categoria
-            """,
-            (inicio_prox, fim_prox)
-        )
-        categorias = [{"categoria": l[0], "total": l[1], "quantidade": l[2]} for l in cursor.fetchall()]
-        resultado[nome_mes] = categorias
-
-    conexao.close()
-    return resultado
 
 @app.get("/metas/")
 def listar_metas(usuario: dict = Depends(get_usuario_logado)):

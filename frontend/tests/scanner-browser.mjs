@@ -35,7 +35,9 @@ const paginaTeste = async (server, _req, res) => {
     import '/src/app-ui.css';
     const root = ReactDOM.createRoot(document.getElementById('root'));
     window.resultados = [];
-    window.abrir = (aberto) => root.render(React.createElement(React.StrictMode, null, React.createElement(Scanner, {
+    let montagem = 0;
+    window.abrir = (aberto) => root.render(React.createElement(React.StrictMode, null, aberto && React.createElement(Scanner, {
+      key: ++montagem,
       aberto, onScan: c => { window.resultados.push(c); window.abrir(false); }, onFechar: () => window.abrir(false)
     })));
     window.abrir(true);
@@ -126,6 +128,14 @@ try {
   assert.equal(await evaluate('window.videoStreams.every(s => s.getTracks().every(t => t.readyState === "ended"))'), true);
   console.log('OK: fechamento durante inicialização libera todas as trilhas de vídeo');
 
+  await evaluate('window.videoStreams = []; window.abrir(true); setTimeout(() => window.abrir(false), 100); setTimeout(() => window.abrir(true), 150)');
+  await esperar('window.resultados.length === 2');
+  assert.equal(await evaluate('window.resultados[1]'), codigo);
+  await esperar('window.videoStreams.every(s => s.getTracks().every(t => t.readyState === "ended"))');
+  await delay(400);
+  assert.equal(await evaluate('window.resultados.length'), 2);
+  console.log('OK: fechar e remontar o scanner durante a inicialização entrega somente o código da sessão atual');
+
   // Camera bloqueada: upload ainda deve funcionar, inclusive em telas Android estreitas.
   await evaluate('navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Permission denied", "NotAllowedError"); }; window.abrir(true)');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
@@ -142,10 +152,10 @@ try {
   })()`);
   await upload(new Uint8ClampedArray(10000).fill(255), 100, 100);
   await esperar('document.body.innerText.includes("Não foi possível ler")');
-  assert.equal(await evaluate('window.resultados.length'), 1);
+  assert.equal(await evaluate('window.resultados.length'), 2);
   await upload(imagem.pixels, imagem.width, imagem.height);
-  await esperar('window.resultados.length === 2');
-  assert.equal(await evaluate('window.resultados[1]'), codigo);
+  await esperar('window.resultados.length === 3');
+  assert.equal(await evaluate('window.resultados[2]'), codigo);
   // Foto de uma página inteira: código pequeno, fora do centro e com contraste menor.
   const pageWidth = 1800;
   const pageHeight = 2400;
@@ -158,8 +168,8 @@ try {
   await evaluate('window.abrir(true)');
   await esperar('document.body.innerText.includes("Acesso à câmera bloqueado")');
   await upload(page, pageWidth, pageHeight);
-  await esperar('window.resultados.length === 3');
-  assert.equal(await evaluate('window.resultados[2]'), codigo);
+  await esperar('window.resultados.length === 4');
+  assert.equal(await evaluate('window.resultados[3]'), codigo);
 
   // Código na vertical: TRY_HARDER deve tentar também a imagem rotacionada.
   const rotated = new Uint8ClampedArray(imagem.pixels.length);
@@ -171,8 +181,8 @@ try {
   await evaluate('window.abrir(true)');
   await esperar('document.body.innerText.includes("Acesso à câmera bloqueado")');
   await upload(rotated, imagem.height, imagem.width);
-  await esperar('window.resultados.length === 4');
-  assert.equal(await evaluate('window.resultados[3]'), codigo);
+  await esperar('window.resultados.length === 5');
+  assert.equal(await evaluate('window.resultados[4]'), codigo);
   assert.equal(errors.length, 0, errors.join('\n'));
   console.log('OK: câmera bloqueada, imagem inválida, nova tentativa e imagem ITF válida em tela Android (360px)');
   console.log('OK: página inteira com barras fora do centro, contraste reduzido e código na vertical');

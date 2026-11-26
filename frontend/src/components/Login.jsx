@@ -26,7 +26,7 @@ export default function Login({ username, setUsername, senha, setSenha, erro, ca
             <div className="login-brand">
               <p className="login-wordmark">Atend-Car</p>
               <div className="login-brand-content">
-                <h1 id="login-heading">Contas a pagar</h1>
+                <h1 id="login-heading">Gestão financeira</h1>
                 <p className="login-brand-description">Consulte vencimentos, cadastre boletos e registre os pagamentos da Atend-Car.</p>
               </div>
               <div className="login-illustration" aria-hidden="true">
