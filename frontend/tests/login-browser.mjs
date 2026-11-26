@@ -182,13 +182,20 @@ try {
         window.contas.push({ ...dados, id: 10 + window.cadastros.length, status: 'Pendente' });
         return new Response(JSON.stringify({ id: 10 + window.cadastros.length }));
       }
+      if (caminho.startsWith('/boletos/') && options.method === 'PUT') {
+        const id = Number(caminho.split('/').at(-1));
+        window.ultimoBoletoEditado = JSON.parse(options.body);
+        window.contas = window.contas.map(b => b.id === id ? { ...b, ...window.ultimoBoletoEditado } : b);
+        return new Response('{}');
+      }
       if (caminho === '/boletos/') return new Response(JSON.stringify(window.contas));
       if (caminho === '/categorias/') {
         window.categorias ||= [];
         if (options.method === 'POST') window.categorias.push(JSON.parse(options.body).nome);
         if (options.method === 'PATCH') {
           const dados = JSON.parse(options.body);
-          window.categorias = window.categorias.map(nome => nome === dados.nome_antigo ? dados.nome_novo : nome);
+          window.categorias = [...window.categorias.filter(nome => nome !== dados.nome_antigo), dados.nome_novo];
+          window.contas = window.contas.map(b => b.categoria === dados.nome_antigo ? { ...b, categoria: dados.nome_novo } : b);
         }
         return new Response(JSON.stringify([...new Set([...window.categorias, ...window.contas.map(b => b.categoria)])]));
       }
@@ -205,7 +212,7 @@ try {
   await cdp('Page.reload');
   await esperar('document.body.innerText.includes("Peças Silva")');
   const clicarTexto = texto => evaluate('[...document.querySelectorAll("button")].find(b => b.textContent.trim() === ' + JSON.stringify(texto) + ').click()');
-  const preencher = (id, valor) => evaluate('(() => { const e = document.getElementById(' + JSON.stringify(id) + '); const p = e.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p,"value").set.call(e,' + JSON.stringify(valor) + '); e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input",{bubbles:true})); })()');
+  const preencher = (id, valor) => evaluate('(() => { const e = document.getElementById(' + JSON.stringify(id) + '); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set.call(e,' + JSON.stringify(valor) + '); e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input",{bubbles:true})); })()');
   await viewport(1440, 900);
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".app-shell")).backgroundColor'), 'rgb(15, 17, 23)');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".app-section")).backgroundColor'), 'rgb(26, 29, 39)');
@@ -387,8 +394,36 @@ try {
       await preencher('gerenciar-categoria', 'Ferramental');
       await clicarTexto('Salvar categoria');
       await esperar('window.categorias.includes("Ferramental") && !window.categorias.includes("Ferramentas")');
+      await esperar('!!document.querySelector(`button[aria-label="Renomear Equipamentos"]:enabled`)');
+      await evaluate('document.querySelector(`button[aria-label="Renomear Equipamentos"]`).click()');
+      await preencher('gerenciar-categoria', 'Equipamentos revisados');
+      await clicarTexto('Salvar categoria');
+      await esperar('!!document.querySelector(`button[aria-label="Renomear Equipamentos revisados"]`)');
       await clicarTexto('Mais');
       await evaluate('[...document.querySelectorAll("#app-sidebar button")].find(b => b.textContent.startsWith("Boletos")).click()');
+      await esperar('document.querySelector(".mobile-cards")?.innerText.includes("Equipamentos revisados")');
+      await clicarTexto('Previsão teste');
+      await esperar('document.querySelector("dialog[open]")?.innerText.includes("Detalhes do boleto")');
+      await clicarTexto('Editar');
+      await esperar('document.getElementById("boleto-categoria")?.value === "Equipamentos revisados"');
+
+      // Simula outra sessão renomeando a categoria enquanto o formulário está aberto.
+      await evaluate('window.contas = window.contas.map(b => b.fornecedor === "Previsão teste" ? { ...b, categoria: "Equipamentos atualizados" } : b)');
+      await preencher('boleto-descricao', 'Descrição revisada');
+      await evaluate('document.querySelector("dialog[open] form").requestSubmit()');
+      await esperar('!document.querySelector("dialog[open]") && document.querySelector(".mobile-cards")?.innerText.includes("Equipamentos atualizados")');
+      assert.equal(await evaluate('Object.hasOwn(window.ultimoBoletoEditado, "categoria")'), false);
+      assert.equal(await evaluate('window.ultimoBoletoEditado.descricao'), 'Descrição revisada');
+
+      await clicarTexto('Previsão teste');
+      await esperar('document.querySelector("dialog[open]")?.innerText.includes("Detalhes do boleto")');
+      await clicarTexto('Editar');
+      await esperar('document.getElementById("boleto-categoria")?.value === "Equipamentos atualizados"');
+      await preencher('boleto-categoria', 'Ferramental');
+      await evaluate('document.querySelector("dialog[open] form").requestSubmit()');
+      await esperar('!document.querySelector("dialog[open]") && document.querySelector(".mobile-cards")?.innerText.includes("Ferramental")');
+      assert.equal(await evaluate('window.ultimoBoletoEditado.categoria'), 'Ferramental');
+
       await clicarTexto('Novo Boleto');
       await esperar('!!document.querySelector(`#boleto-categorias option[value="Ferramental"]`)');
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

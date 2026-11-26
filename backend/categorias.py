@@ -30,7 +30,7 @@ class AlterarCategoria(BaseModel):
     nome_antigo: str
     nome_novo: str
 
-    _validar = field_validator("nome_antigo", "nome_novo")(validar_nome)
+    _validar = field_validator("nome_novo")(validar_nome)
 
 
 def listar(conexao):

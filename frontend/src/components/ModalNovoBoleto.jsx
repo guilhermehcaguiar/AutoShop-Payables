@@ -68,7 +68,15 @@ export default function ModalNovoBoleto({ aberto, onFechar, onBoletoCriado, bole
     if (!form.fornecedor.trim() || !form.categoria.trim() || !form.vencimento) { setErro('Preencha fornecedor, categoria e vencimento.'); return; }
     lock.current = true; setSalvando(true);
     try {
-      const dados = { fornecedor: form.fornecedor.trim(), valor, vencimento: form.vencimento, codigo_barras: codigo, categoria: form.categoria.trim(), descricao: form.descricao.trim() || null };
+      const categoria = form.categoria.trim();
+      const dados = {
+        fornecedor: form.fornecedor.trim(),
+        valor,
+        vencimento: form.vencimento,
+        codigo_barras: codigo,
+        descricao: form.descricao.trim() || null,
+      };
+      if (!editar || categoria !== inicial.categoria.trim()) dados.categoria = categoria;
       if (!contaSalva) {
         await apiJson(editar ? `/boletos/${boletoEditando.id}` : '/boletos/', { method: editar ? 'PUT' : 'POST', body: JSON.stringify(dados) });
         setContaSalva(true); sessionStorage.removeItem(chave); onBoletoCriado();

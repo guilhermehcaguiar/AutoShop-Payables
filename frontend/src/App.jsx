@@ -218,7 +218,7 @@ export default function App() {
           {pagina === 'fornecedores' && <FornecedoresPage mostrarToast={mostrarToast} />}
           {pagina === 'relatorios' && <RelatoriosPage mostrarToast={mostrarToast} />}
           {pagina === 'auditoria' && <AuditoriaPage />}
-          {pagina === 'admin' && perfil.admin && <AdminPage mostrarToast={mostrarToast} />}
+          {pagina === 'admin' && perfil.admin && <AdminPage mostrarToast={mostrarToast} onCategoriasAlteradas={carregar} />}
           {pagina === 'metas' && <MetasPage mostrarToast={mostrarToast} />}
         </Suspense>
       </main>

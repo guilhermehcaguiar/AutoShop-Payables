@@ -8,7 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 
 const getCatName = (c) => typeof c === 'string' ? c : (c.categoria || c.nome || '');
 
-function AdminPage({ mostrarToast }) {
+function AdminPage({ mostrarToast, onCategoriasAlteradas }) {
   const [moduloAberto, setModuloAberto] = useState(null);
   const token = localStorage.getItem('token');
   const headers = useMemo(() => ({ 'Authorization': `Bearer ${token}` }), [token]);
@@ -426,7 +426,7 @@ function AdminPage({ mostrarToast }) {
 
       {/* === MÓDULO 2 === */}
       <AccordionSection indice={2} icone="categoria" titulo="Categorias de boletos" descricao="Crie, renomeie ou mescle categorias" aberto={moduloAberto === 2} onToggle={(i) => setModuloAberto(moduloAberto === i ? null : i)}>
-        {moduloAberto === 2 && <CategoriasBoletos mostrarToast={mostrarToast} />}
+        {moduloAberto === 2 && <CategoriasBoletos mostrarToast={mostrarToast} onCategoriasAlteradas={onCategoriasAlteradas} />}
       </AccordionSection>
 
       {/* === MÓDULO 3 === */}

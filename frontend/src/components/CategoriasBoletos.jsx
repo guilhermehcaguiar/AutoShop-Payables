@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiJson } from '../api.js';
 import Icon from './Icon.jsx';
 
-export default function CategoriasBoletos({ mostrarToast }) {
+export default function CategoriasBoletos({ mostrarToast, onCategoriasAlteradas }) {
   const [categorias, setCategorias] = useState(null);
   const [edicao, setEdicao] = useState(null);
   const [erroLista, setErroLista] = useState('');
@@ -34,6 +34,7 @@ export default function CategoriasBoletos({ mostrarToast }) {
         body: JSON.stringify(criar ? { nome } : { nome_antigo: edicao.antigo, nome_novo: nome }),
       });
       setCategorias(lista => [...new Set([...lista.filter(categoria => categoria !== edicao.antigo), nome])].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+      if (!criar) onCategoriasAlteradas();
       setEdicao(null);
       mostrarToast(mesclar ? 'Categorias mescladas.' : 'Categoria salva.');
     } catch (e) {

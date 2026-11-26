@@ -50,3 +50,36 @@ def test_mesclar_distingue_renomeacao_e_preserva_metas(client, token_admin):
 
     assert client.post("/admin/mesclar-categorias", json=dados, headers=headers).status_code == 200
     assert client.get("/categorias/", headers=headers).json() == ["Insumos"]
+
+
+def test_renomear_categoria_legada_preserva_espacos_na_busca(client, token_admin):
+    headers = _headers(token_admin)
+    antigo = "  Ferragens  "
+    for categoria in (antigo, antigo.strip()):
+        modelo = {"fornecedor": "Oficina", "valor": 50, "categoria": categoria, "vencimento_dia": 15}
+        assert client.post("/boletos/recorrentes", json=modelo, headers=headers).status_code == 200
+
+    dados = {"nome_antigo": antigo, "nome_novo": "  Ferramental  "}
+    assert client.patch("/categorias/", json=dados, headers=headers).json() == {"nome": "Ferramental"}
+    assert set(client.get("/categorias/", headers=headers).json()) == {"Ferragens", "Ferramental"}
+
+
+def test_mesclar_nome_legado_longo_e_preservar_novo_nome_em_edicao(client, token_admin):
+    headers = _headers(token_admin)
+    antigo = "A" * 256
+    conta = {"fornecedor": "Oficina", "valor": 50, "vencimento": "2026-07-15", "categoria": antigo}
+    resposta = client.post("/boletos/", json=conta, headers=headers)
+    assert resposta.status_code == 200
+    assert antigo in client.get("/categorias/", headers=headers).json()
+    assert client.post("/categorias/", json={"nome": "Ferragens"}, headers=headers).status_code == 201
+
+    dados = {"nome_antigo": antigo, "nome_novo": "B" * 256}
+    assert client.post("/admin/mesclar-categorias", json=dados, headers=headers).status_code == 422
+    dados["nome_novo"] = "Ferragens"
+    assert client.post("/admin/mesclar-categorias", json=dados, headers=headers).status_code == 200
+    boleto_id = resposta.json()["id"]
+    descricao = {"descricao": "Revisado"}
+    assert client.put(f"/boletos/{boleto_id}", json=descricao, headers=headers).status_code == 200
+    boleto = client.get("/boletos/", headers=headers).json()[0]
+    assert (boleto["categoria"], boleto["descricao"]) == ("Ferragens", "Revisado")
+    assert client.get("/categorias/", headers=headers).json() == ["Ferragens"]
