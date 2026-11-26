@@ -16,7 +16,7 @@ const httpServer = createServer(async (req, res) => {
   if (!file.startsWith(dist + path.sep)) { res.writeHead(403); res.end(); return; }
   try {
     const content = await fs.readFile(file);
-    res.setHeader('Content-Type', ({'.html':'text/html','.js':'text/javascript','.css':'text/css','.otf':'font/otf'})[path.extname(file)] || 'application/octet-stream');
+    res.setHeader('Content-Type', ({'.html':'text/html','.js':'text/javascript','.css':'text/css','.otf':'font/otf','.png':'image/png'})[path.extname(file)] || 'application/octet-stream');
     res.end(content);
   } catch { res.writeHead(404); res.end(); }
 });
@@ -88,6 +88,13 @@ try {
   await cdp('Page.navigate', { url: 'http://127.0.0.1:' + server.httpServer.address().port });
   await esperar('!!document.querySelector("#login-password")');
   assert.equal(await evaluate('document.querySelector("#login-heading").textContent'), 'Gestão financeira');
+  assert.equal(await evaluate(`(async () => {
+    const link = document.querySelector('link[rel="icon"]');
+    const response = await fetch(link.href);
+    const imagem = await createImageBitmap(await response.blob());
+    return response.ok && response.headers.get('Content-Type') === link.type &&
+      imagem.width === 64 && imagem.height === 64;
+  })()`), true);
   console.log('Login carregado');
   await evaluate('document.fonts.ready');
   await evaluate('Promise.all(document.getAnimations().map(animation => animation.finished)).then(() => true)');

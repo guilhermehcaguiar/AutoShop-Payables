@@ -1,9 +1,36 @@
 .login-page {
   --login-muted: #aab6c9;
   --login-line: #303747;
+  position: relative;
+  isolation: isolate;
   color: #f1f5f9;
   color-scheme: dark;
-  background: #0f1117;
+  background:
+    radial-gradient(ellipse at 12% 10%, #193a31 0%, transparent 50%),
+    radial-gradient(ellipse at 88% 100%, #182b3d 0%, transparent 54%),
+    #0e121a;
+}
+
+.login-page::before,
+.login-page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.login-page::before {
+  background-image:
+    linear-gradient(#a7e2cd18 1px, transparent 1px),
+    linear-gradient(90deg, #a7e2cd18 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 8% 8%, #000 0%, transparent 72%);
+}
+
+.login-page::after {
+  background-image: repeating-linear-gradient(135deg, #96b7d31a 0 1px, transparent 1px 20px);
+  mask-image: radial-gradient(ellipse at 100% 96%, #000 0%, transparent 66%);
 }
 
 .login-screen {
@@ -22,6 +49,7 @@
   border-radius: 18px;
   overflow: hidden;
   background: #171b25;
+  box-shadow: 0 24px 80px #02050b80;
 }
 
 .login-shell[data-enter] { animation: login-enter .42s ease-out both; }
@@ -39,10 +67,10 @@
 
 .login-wordmark {
   color: #fff;
-  font: 900 clamp(34px, 4vw, 52px)/1 'Sonic Extra Bold', 'Arial Black', sans-serif;
+  font: 900 clamp(38px, 4.5vw, 64px)/1 'Sonic Extra Bold', 'Arial Black', sans-serif;
 }
-.login-brand h1 { margin: 0; font-size: clamp(38px, 4.5vw, 64px); font-weight: 700; line-height: 1.02; letter-spacing: -.06em; }
-.login-brand-description { max-width: 36ch; margin: 16px 0 0; font-size: 15px; line-height: 1.6; color: var(--login-muted); }
+.login-brand h1 { margin: 0; color: #dce5ed; font-size: clamp(23px, 2.6vw, 34px); font-weight: 620; line-height: 1.18; letter-spacing: -.035em; }
+.login-brand-description { max-width: 36ch; margin: 10px 0 0; font-size: 15px; line-height: 1.6; color: var(--login-muted); }
 
 .login-illustration {
   position: relative;
@@ -102,8 +130,8 @@
   .login-screen { padding: 20px 16px; }
   .login-shell { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
   .login-brand { gap: 18px; padding: 22px; }
-  .login-wordmark { font-size: 34px; }
-  .login-brand h1 { font-size: 35px; }
+  .login-wordmark { font-size: clamp(34px, 10vw, 46px); }
+  .login-brand h1 { font-size: 23px; }
   .login-brand-description { margin-top: 8px; font-size: 13px; }
   .login-illustration { min-height: 48px; }
   .login-ticket { width: 78%; padding: 5px 8px; }
