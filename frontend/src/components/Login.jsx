@@ -18,61 +18,58 @@ export default function Login({ username, setUsername, senha, setSenha, erro, ca
   const verificarCapsLock = (e) => setCapsLock(e.getModifierState('CapsLock'));
 
   return (
-    <main className="login-page">
-      <div className="login-shell">
-        <section className="login-brand" aria-label="Financeiro Atend-Car">
-          <a className="login-wordmark" href="#" aria-label="Atend-Car, início">Atend-Car</a>
-          <div className="login-brand-content">
-            <p className="login-eyebrow"><span /> SISTEMA FINANCEIRO</p>
-            <h1>Seu financeiro<br />{' '}sob <span>controle.</span></h1>
-            <p className="login-brand-description">Mais clareza nas contas.<br />Mais tranquilidade para seguir em frente.</p>
-            <div className="login-road" aria-hidden="true">
-              <svg viewBox="0 0 540 180" fill="none">
-                <path d="M-30 156h610M-30 176h610" stroke="currentColor" opacity=".13" />
-                <path d="M45 131h37l23-31 58-10 49-40h121l68 46 58 11 25 24h21" stroke="currentColor" strokeWidth="2" />
-                <path d="M172 90h173l-36-28h-86l-39 28M98 135h57m49 0h173m49 0h44" stroke="currentColor" opacity=".45" />
-                <circle cx="180" cy="132" r="23" stroke="currentColor" strokeWidth="2" /><circle cx="402" cy="132" r="23" stroke="currentColor" strokeWidth="2" />
-                <circle cx="180" cy="132" r="9" stroke="currentColor" opacity=".35" /><circle cx="402" cy="132" r="9" stroke="currentColor" opacity=".35" />
-              </svg>
+    <>
+      <a className="skip-link" href="#acesso">Ir para o login</a>
+      <main className="login-page">
+        <section className="login-screen" aria-labelledby="login-heading">
+          <div className="login-shell wrap" data-enter>
+            <div className="login-brand">
+              <p className="login-wordmark">Atend-Car</p>
+              <div className="login-brand-content">
+                <h1 id="login-heading">Gestão financeira</h1>
+                <p className="login-brand-description">Consulte vencimentos, cadastre boletos e registre os pagamentos da Atend-Car.</p>
+              </div>
+              <div className="login-illustration" aria-hidden="true">
+                <div className="login-ticket">
+                  <div className="login-ticket-fields"><span /><span /><span /><span /><span /></div>
+                  <div className="login-ticket-code" />
+                </div>
+                <div className="login-scan-line" />
+              </div>
+            </div>
+
+            <div className="login-access" id="acesso" tabIndex={-1}>
+              <div className="login-card">
+                <h2 id="login-title">Entrar no financeiro</h2>
+                <p className="login-card-description">Acesso exclusivo à equipe Atend-Car.</p>
+                <form aria-labelledby="login-title" onSubmit={onSubmit} aria-busy={carregando}>
+                  <div className="login-field">
+                    <label htmlFor="login-username">Usuário</label>
+                    <div className="login-input-wrap">
+                      <Icon tipo="usuario" />
+                      <input id="login-username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Seu usuário" required readOnly={carregando} />
+                    </div>
+                  </div>
+                  <div className="login-field">
+                    <label htmlFor="login-password">Senha</label>
+                    <div className="login-input-wrap">
+                      <Icon tipo="cadeado" />
+                      <input id="login-password" name="password" type={mostrarSenha ? 'text' : 'password'} autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} onKeyDown={verificarCapsLock} onKeyUp={verificarCapsLock} onBlur={() => setCapsLock(false)} aria-describedby={capsLock ? 'login-caps-lock' : undefined} placeholder="Sua senha" required readOnly={carregando} />
+                      <button className="login-show-password" type="button" aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={mostrarSenha} onClick={() => setMostrarSenha((v) => !v)}><Icon tipo={mostrarSenha ? 'ocultar' : 'olho'} /></button>
+                    </div>
+                    {capsLock && <p className="login-caps-lock" id="login-caps-lock" role="status">Caps Lock está ativado.</p>}
+                  </div>
+                  {erro && <div className="login-error" role="alert">{erro}</div>}
+                  <button className="login-submit" type="submit" disabled={carregando}>
+                    {carregando ? <><span className="login-spinner" aria-hidden="true" /> Entrando...</> : <>Entrar <Icon tipo="seta" /></>}
+                  </button>
+                </form>
+                <p className="login-help">Precisa de acesso? Fale com o administrador.</p>
+              </div>
             </div>
           </div>
-          <p className="login-brand-footer">Organização que acompanha o seu ritmo.</p>
         </section>
-
-        <section className="login-access" aria-labelledby="login-title">
-          <div className="login-card">
-            <div className="login-lock"><Icon tipo="cadeado" /></div>
-            <p className="login-eyebrow login-card-eyebrow">BEM-VINDO DE VOLTA</p>
-            <h2 id="login-title">Acesse sua conta</h2>
-            <p className="login-card-description">Entre para gerenciar o financeiro da Atend-Car.</p>
-            <form onSubmit={onSubmit} aria-busy={carregando}>
-              <div className="login-field">
-                <label htmlFor="login-username">Usuário</label>
-                <div className="login-input-wrap">
-                  <Icon tipo="usuario" />
-                  <input id="login-username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Seu usuário" required readOnly={carregando} />
-                </div>
-              </div>
-              <div className="login-field">
-                <label htmlFor="login-password">Senha</label>
-                <div className="login-input-wrap">
-                  <Icon tipo="cadeado" />
-                  <input id="login-password" name="password" type={mostrarSenha ? 'text' : 'password'} autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} onKeyDown={verificarCapsLock} onKeyUp={verificarCapsLock} onBlur={() => setCapsLock(false)} aria-describedby={capsLock ? 'login-caps-lock' : undefined} placeholder="Sua senha" required readOnly={carregando} />
-                  <button className="login-show-password" type="button" aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={mostrarSenha} onClick={() => setMostrarSenha((v) => !v)}><Icon tipo={mostrarSenha ? 'ocultar' : 'olho'} /></button>
-                </div>
-                {capsLock && <p className="login-caps-lock" id="login-caps-lock" role="status">Caps Lock está ativado.</p>}
-              </div>
-              {erro && <div className="login-error" role="alert">{erro}</div>}
-              <button className="login-submit" type="submit" disabled={carregando}>
-                {carregando ? <><span className="login-spinner" aria-hidden="true" /> Entrando...</> : <>Entrar <Icon tipo="seta" /></>}
-              </button>
-            </form>
-            <div className="login-access-note"><Icon tipo="cadeado" /><span>Acesso exclusivo à equipe Atend-Car</span></div>
-          </div>
-          <p className="login-help">Precisa de acesso? Fale com o administrador.</p>
-        </section>
-      </div>
-      <footer className="login-footer"><span>ATEND-CAR</span><span>Financeiro · Gestão interna</span></footer>
-    </main>
+      </main>
+    </>
   );
 }

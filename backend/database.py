@@ -121,6 +121,11 @@ class Auditoria(Base):
     criado_em = Column(DateTime, server_default='now()')
 
 
+class CategoriaBoleto(Base):
+    __tablename__ = 'categorias_boletos'
+    nome = Column(String(255), primary_key=True)
+
+
 class MetaCategoria(Base):
     __tablename__ = 'metas_categorias'
     id = Column(Integer, primary_key=True)

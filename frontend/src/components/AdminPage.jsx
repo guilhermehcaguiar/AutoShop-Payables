@@ -1,5 +1,6 @@
 import Icon from './Icon.jsx';
 import AccordionSection from './AccordionSection.jsx';
+import CategoriasBoletos from './CategoriasBoletos.jsx';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiFetch } from '../api.js';
 import ConfirmDialog from './ConfirmDialog';
@@ -7,7 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 
 const getCatName = (c) => typeof c === 'string' ? c : (c.categoria || c.nome || '');
 
-function AdminPage({ mostrarToast }) {
+function AdminPage({ mostrarToast, onCategoriasAlteradas }) {
   const [moduloAberto, setModuloAberto] = useState(null);
   const token = localStorage.getItem('token');
   const headers = useMemo(() => ({ 'Authorization': `Bearer ${token}` }), [token]);
@@ -87,46 +88,6 @@ function AdminPage({ mostrarToast }) {
       }
     } catch { setErroCriar('Erro de conexão'); }
     finally { setCarregandoCriar(false); }
-  };
-
-  // === MÓDULO 2: MODERAÇÃO DE CATEGORIAS ===
-  const [categorias, setCategorias] = useState([]);
-  const [editandoCategoria, setEditandoCategoria] = useState(null);
-  const [novoNomeCategoria, setNovoNomeCategoria] = useState('');
-
-  const fetchCategorias = useCallback(async () => {
-    try {
-      const resp = await apiFetch('/boletos/categorias-utilizadas', { headers });
-      if (resp.ok) {
-        const data = await resp.json();
-        setCategorias(Array.isArray(data) ? data : []);
-      }
-    } catch { /* noop */ }
-  }, [headers]);
-
-  useEffect(() => { const t = setTimeout(() => { if (moduloAberto === 2) fetchCategorias(); }, 0); return () => clearTimeout(t); }, [moduloAberto, fetchCategorias]);
-
-  const mesclarCategoria = async (nomeAntigo) => {
-    if (!novoNomeCategoria.trim()) {
-      mostrarToast('Informe um novo nome', 'erro');
-      return;
-    }
-    try {
-      const resp = await apiFetch('/admin/mesclar-categorias', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({ nome_antigo: nomeAntigo, nome_novo: novoNomeCategoria.trim() }),
-      });
-      if (resp.ok) {
-        mostrarToast('Categorias mescladas com sucesso!');
-        setEditandoCategoria(null);
-        setNovoNomeCategoria('');
-        fetchCategorias();
-      } else {
-        const d = await resp.json();
-        mostrarToast(d.detail || 'Erro', 'erro');
-      }
-    } catch { mostrarToast('Erro ao mesclar', 'erro'); }
   };
 
   // === MÓDULO 3: TETO DE GASTOS ===
@@ -325,13 +286,13 @@ function AdminPage({ mostrarToast }) {
 
   return (
     <div className="app-section">
-      <div className="section-heading page-heading"><div><h2>Administração</h2><p>Gerencie usuários, categorias e dados do sistema.</p></div><Icon name="ajustes" size={24} className="subtle" /></div>
+      <div className="section-heading page-heading"><div><h1>Administração</h1><p>Gerencie usuários, categorias e dados do sistema.</p></div><Icon name="ajustes" size={24} className="subtle" /></div>
 
       {/* === MÓDULO 1 === */}
       <AccordionSection indice={1} icone="usuario" titulo="Gerenciar Usuários" descricao="Cadastro e permissões de usuários" aberto={moduloAberto === 1} onToggle={(i) => setModuloAberto(moduloAberto === i ? null : i)}>
         <div className="mb-3 mt-1 flex justify-end">
           <button onClick={() => setCriando(true)}
-            className="bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-all duration-200 shadow-lg shadow-atend-verde/10">
+            className="bg-atend-verde hover:opacity-90 active:scale-[0.98] text-slate-950 text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded-lg transition-all duration-200 shadow-lg shadow-atend-verde/10">
             <Icon name="mais" size={16} className="inline-icon" /> Novo Usuário
           </button>
         </div>
@@ -356,7 +317,7 @@ function AdminPage({ mostrarToast }) {
                   <td className="px-5 py-4 text-slate-400">{u.sexo === 'M' ? 'Masculino' : 'Feminino'}</td>
                   <td className="px-5 py-4">
                     <button onClick={() => toggleAdmin(u)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-all duration-200 active:scale-[0.98] focus:outline-none ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-all duration-200 active:scale-[0.98] ${
                         u.admin ? 'bg-atend-verde/10 text-atend-verde border border-atend-verde/20' : 'bg-slate-800 text-slate-500 border border-slate-700'
                       }`}>
                       {u.admin ? 'Admin' : 'Usuário'}
@@ -365,9 +326,9 @@ function AdminPage({ mostrarToast }) {
                   <td className="px-5 py-4 text-right">
                     <div className="flex items-center justify-end gap-1.5">
                       <button aria-label={`Editar usuário ${u.nome}`} onClick={() => { setEditando(u); setForm({ nome: u.nome, username: u.username }); }}
-                        className="text-xs font-semibold text-atend-verde border border-atend-verde/30 bg-atend-verde/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] focus:outline-none hover:bg-atend-verde/10"><Icon name="editar" size={16} /></button>
+                        className="text-xs font-semibold text-atend-verde border border-atend-verde/30 bg-atend-verde/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] hover:bg-atend-verde/10"><Icon name="editar" size={16} /></button>
                       <button aria-label={`Excluir usuário ${u.nome}`} onClick={() => setConfirmExcluir({ aberto: true, id: u.id, nome: u.nome })}
-                        className="text-xs font-semibold text-rose-400 border border-rose-500/30 bg-rose-500/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] focus:outline-none hover:bg-rose-500/10"><Icon name="excluir" size={16} /></button>
+                        className="text-xs font-semibold text-rose-400 border border-rose-500/30 bg-rose-500/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] hover:bg-rose-500/10"><Icon name="excluir" size={16} /></button>
                     </div>
                   </td>
                 </tr>
@@ -397,15 +358,15 @@ function AdminPage({ mostrarToast }) {
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nome</label>
                   <input type="text" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })}
-                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" />
+                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Username</label>
                   <input type="text" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })}
-                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" />
+                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" />
                 </div>
                 <button type="submit"
-                  className="w-full bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-sm font-bold py-2.5 rounded-lg transition-all duration-200">
+                  className="w-full bg-atend-verde hover:opacity-90 active:scale-[0.98] text-slate-950 text-sm font-bold py-2.5 rounded-lg transition-all duration-200">
                   Salvar
                 </button>
               </form>
@@ -426,12 +387,12 @@ function AdminPage({ mostrarToast }) {
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nome</label>
                   <input type="text" value={formCriar.nome} onChange={(e) => setFormCriar({ ...formCriar, nome: e.target.value })}
-                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" required />
+                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" required />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Sexo</label>
                   <select value={formCriar.sexo} onChange={(e) => setFormCriar({ ...formCriar, sexo: e.target.value })}
-                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-atend-verde/60 transition-all duration-200 active:scale-[0.98]">
+                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white focus:border-atend-verde/60 transition-all duration-200 active:scale-[0.98]">
                     <option value="M">Masculino</option>
                     <option value="F">Feminino</option>
                   </select>
@@ -439,21 +400,21 @@ function AdminPage({ mostrarToast }) {
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Username</label>
                   <input type="text" value={formCriar.username} onChange={(e) => setFormCriar({ ...formCriar, username: e.target.value })}
-                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" required />
+                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" required />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Senha</label>
                   <input type="password" value={formCriar.senha} onChange={(e) => setFormCriar({ ...formCriar, senha: e.target.value })}
-                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-atend-verde/60 transition-colors" required />
+                    className="w-full bg-atend-bg border border-atend-border rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:border-atend-verde/60 transition-colors" required />
                 </div>
                 {erroCriar && <div className="bg-rose-500/10 text-rose-400 text-xs rounded-lg p-3 text-center"><Icon name="alerta" size={18} className="inline-icon" /> {erroCriar}</div>}
                 <div className="flex gap-3">
                   <button type="button" onClick={() => setCriando(false)}
-                    className="flex-1 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] focus:outline-none text-slate-300 text-sm font-medium py-2.5 rounded-lg border border-slate-700 transition-all duration-200">
+                    className="flex-1 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-300 text-sm font-medium py-2.5 rounded-lg border border-slate-700 transition-all duration-200">
                     Cancelar
                   </button>
                   <button type="submit" disabled={carregandoCriar}
-                    className="flex-1 bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none disabled:opacity-50 text-slate-950 text-sm font-bold py-2.5 rounded-lg transition-all duration-200">
+                    className="flex-1 bg-atend-verde hover:opacity-90 active:scale-[0.98] disabled:opacity-50 text-slate-950 text-sm font-bold py-2.5 rounded-lg transition-all duration-200">
                     {carregandoCriar ? 'Criando...' : 'Criar'}
                   </button>
                 </div>
@@ -464,38 +425,8 @@ function AdminPage({ mostrarToast }) {
       </AccordionSection>
 
       {/* === MÓDULO 2 === */}
-      <AccordionSection indice={2} icone="categoria" titulo="Moderação de Categorias" descricao="Editar ou mesclar categorias de boletos" aberto={moduloAberto === 2} onToggle={(i) => setModuloAberto(moduloAberto === i ? null : i)}>
-        <div className="mt-1 space-y-2">
-          {categorias.length === 0 && (
-            <p className="text-sm text-slate-500 italic py-2">Nenhuma categoria encontrada.</p>
-          )}
-          {categorias.map((cat) => {
-            const nome = getCatName(cat);
-            return (
-              <div key={nome} className="flex items-center justify-between bg-slate-900/20 rounded-lg px-4 py-3 border border-atend-border/50">
-                <span className="text-sm font-medium text-white">{nome}</span>
-                {editandoCategoria === nome ? (
-                  <div className="flex items-center gap-2">
-                    <input type="text" value={novoNomeCategoria} onChange={(e) => setNovoNomeCategoria(e.target.value)}
-                      placeholder="Novo nome"
-                      className="w-40 bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-atend-verde/60" />
-                    <button onClick={() => mesclarCategoria(nome)}
-                      className="bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition-all duration-200">
-                      Mesclar
-                    </button>
-                    <button onClick={() => { setEditandoCategoria(null); setNovoNomeCategoria(''); }}
-                      className="text-slate-500 hover:text-white text-xs px-2 py-1.5 active:scale-[0.98] focus:outline-none transition-all duration-200">Cancelar</button>
-                  </div>
-                ) : (
-                  <button onClick={() => { setEditandoCategoria(nome); setNovoNomeCategoria(nome); }}
-                    className="text-xs font-semibold text-atend-verde border border-atend-verde/30 bg-atend-verde/5 px-3 py-1.5 rounded transition-all duration-200 active:scale-[0.98] focus:outline-none hover:bg-atend-verde/10">
-                    Editar / Mesclar
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+      <AccordionSection indice={2} icone="categoria" titulo="Categorias de boletos" descricao="Crie, renomeie ou mescle categorias" aberto={moduloAberto === 2} onToggle={(i) => setModuloAberto(moduloAberto === i ? null : i)}>
+        {moduloAberto === 2 && <CategoriasBoletos mostrarToast={mostrarToast} onCategoriasAlteradas={onCategoriasAlteradas} />}
       </AccordionSection>
 
       {/* === MÓDULO 3 === */}
@@ -514,9 +445,9 @@ function AdminPage({ mostrarToast }) {
                     value={limites[nome] ?? ''}
                     onChange={(e) => setLimites({ ...limites, [nome]: e.target.value })}
                     placeholder="Limite mensal"
-                    className="w-32 bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-white text-right focus:outline-none focus:border-atend-verde/60" />
+                    className="w-32 bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-white text-right focus:border-atend-verde/60" />
                   <button onClick={() => salvarLimite(nome)}
-                    className="bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition-all duration-200">
+                    className="bg-atend-verde hover:opacity-90 active:scale-[0.98] text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition-all duration-200">
                     Salvar
                   </button>
                 </div>
@@ -536,7 +467,7 @@ function AdminPage({ mostrarToast }) {
               <p className="text-xs text-slate-500">Exportar todos os boletos em CSV</p>
             </div>
             <button onClick={baixarBackup}
-              className="bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
+              className="bg-atend-verde hover:opacity-90 active:scale-[0.98] text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
               Baixar
             </button>
           </div>
@@ -560,7 +491,7 @@ function AdminPage({ mostrarToast }) {
               <p className="text-xs text-slate-500">Remove boletos antigos para liberar espaço</p>
             </div>
             <button onClick={() => setConfirmArquivar({ aberto: true, carregando: false })}
-              className="bg-rose-600/10 hover:bg-rose-600/20 active:scale-[0.98] focus:outline-none text-rose-400 border border-rose-500/30 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
+              className="bg-rose-600/10 hover:bg-rose-600/20 active:scale-[0.98] text-rose-400 border border-rose-500/30 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
               Arquivar
             </button>
           </div>
@@ -634,7 +565,7 @@ function AdminPage({ mostrarToast }) {
                       <td className="px-3 py-3 text-slate-400">{b.vencimento || '—'}</td>
                       <td className="px-3 py-3 text-right">
                         <button onClick={() => recuperarBoleto(b.id)}
-                          className="text-xs font-semibold text-atend-verde border border-atend-verde/30 bg-atend-verde/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] focus:outline-none hover:bg-atend-verde/10">
+                          className="text-xs font-semibold text-atend-verde border border-atend-verde/30 bg-atend-verde/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] hover:bg-atend-verde/10">
                           Recuperar
                         </button>
                       </td>
@@ -677,7 +608,7 @@ function AdminPage({ mostrarToast }) {
                       <td className="px-3 py-3 text-slate-400">{r.dia_vencimento || '—'}</td>
                       <td className="px-3 py-3 text-right">
                         <button onClick={() => deletarRecorrente(r.id)}
-                          className="text-xs font-semibold text-rose-400 border border-rose-500/30 bg-rose-500/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] focus:outline-none hover:bg-rose-500/10">
+                          className="text-xs font-semibold text-rose-400 border border-rose-500/30 bg-rose-500/5 px-2.5 py-1 rounded transition-all duration-200 active:scale-[0.98] hover:bg-rose-500/10">
                           Excluir
                         </button>
                       </td>

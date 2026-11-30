@@ -3,22 +3,16 @@ import { apiJson } from '../api.js';
 import { parseValorBR, formatarValorBR } from '../formatar.js';
 import { normalizarBoleto } from '../boleto.js';
 import { dadosBoleto } from '../dadosBoleto.js';
+import { chaveRascunho, iniciarCadastro, rascunhoSessao, salvarCadastro } from '../cadastroBoleto.js';
 import { moeda, formatarData } from '../boletosView.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 const ScannerBoleto = lazy(() => import('./ScannerBoleto.jsx'));
 
-function chaveRascunho() {
-  try { const p = JSON.parse(localStorage.getItem('usuarioPerfil') || '{}'); return `atend-rascunho-${p.username || p.nome || ''}`; } catch { return 'atend-rascunho'; }
-}
-function formularioInicial(boleto, chave) {
-  if (boleto) return { fornecedor: boleto.fornecedor, valor: Number(boleto.valor).toFixed(2).replace('.', ','), vencimento: boleto.vencimento, codigo_barras: boleto.codigo_barras || '', categoria: boleto.categoria || '', descricao: boleto.descricao || '', previsao: !boleto.codigo_barras, recorrente: false };
-  try { const salvo = JSON.parse(sessionStorage.getItem(chave) || 'null'); if (salvo) return salvo; } catch { /* Rascunho inválido. */ }
-  return { fornecedor: '', valor: '', vencimento: '', codigo_barras: '', categoria: '', descricao: '', previsao: false, recorrente: false };
-}
 export default function ModalNovoBoleto({ aberto, onFechar, onBoletoCriado, boletoEditando, podeRecorrencia = false }) {
-  const [chave] = useState(chaveRascunho);
-  const [inicial] = useState(() => formularioInicial(boletoEditando, chave));
+  const [rascunho] = useState(() => rascunhoSessao(() => window.sessionStorage, chaveRascunho(localStorage.getItem('usuarioPerfil'))));
+  const [cadastroInicial] = useState(() => iniciarCadastro(boletoEditando, rascunho));
+  const inicial = cadastroInicial.form;
   const [form, setForm] = useState(inicial);
   const [categorias, setCategorias] = useState([]);
   const [novaCategoria, setNovaCategoria] = useState(false);
@@ -29,7 +23,7 @@ export default function ModalNovoBoleto({ aberto, onFechar, onBoletoCriado, bole
   const [scanner, setScanner] = useState(false);
   const [revisao, setRevisao] = useState(null);
   const [dataLida, setDataLida] = useState('');
-  const [contaSalva, setContaSalva] = useState(false);
+  const [contaSalva, setContaSalva] = useState(cadastroInicial.contaSalva);
   const lock = useRef(false);
   const dialog = useRef(null);
   const categoriaInput = useRef(null);
@@ -37,13 +31,11 @@ export default function ModalNovoBoleto({ aberto, onFechar, onBoletoCriado, bole
   const alterar = (campo, valor) => setForm(f => ({ ...f, [campo]: valor }));
   const alterado = JSON.stringify(form) !== JSON.stringify(inicial);
   useEffect(() => {
-    if (!editar && !contaSalva) {
-      try { sessionStorage.setItem(chave, JSON.stringify(form)); } catch { /* Armazenamento indisponível. */ }
-    }
-  }, [form, editar, chave, contaSalva]);
+    if (!editar && !contaSalva) rascunho.gravar(form);
+  }, [form, editar, rascunho, contaSalva]);
   useEffect(() => {
     const controller = new AbortController();
-    Promise.allSettled([apiJson('/boletos/categorias-utilizadas', { signal: controller.signal }), apiJson('/fornecedores/', { signal: controller.signal })]).then(([c, f]) => {
+    Promise.allSettled([apiJson('/categorias/', { signal: controller.signal }), apiJson('/fornecedores/', { signal: controller.signal })]).then(([c, f]) => {
       if (controller.signal.aborted) return;
       if (c.status === 'fulfilled') setCategorias(c.value);
       if (f.status === 'fulfilled') setFornecedores(f.value);
@@ -61,26 +53,21 @@ export default function ModalNovoBoleto({ aberto, onFechar, onBoletoCriado, bole
   const salvar = async e => {
     e.preventDefault(); if (lock.current) return;
     setErro('');
-    const valor = parseValorBR(form.valor);
-    if (!valor || valor <= 0) { setErro('Informe um valor maior que zero. Ex.: 1.500,00.'); return; }
-    let codigo = '';
-    try { if (!form.previsao) codigo = normalizarBoleto(form.codigo_barras); } catch (e) { setErro(e.message); return; }
-    if (!form.fornecedor.trim() || !form.categoria.trim() || !form.vencimento) { setErro('Preencha fornecedor, categoria e vencimento.'); return; }
     lock.current = true; setSalvando(true);
     try {
-      const dados = { fornecedor: form.fornecedor.trim(), valor, vencimento: form.vencimento, codigo_barras: codigo, categoria: form.categoria.trim(), descricao: form.descricao.trim() || null };
-      if (!contaSalva) {
-        await apiJson(editar ? `/boletos/${boletoEditando.id}` : '/boletos/', { method: editar ? 'PUT' : 'POST', body: JSON.stringify(dados) });
-        setContaSalva(true); sessionStorage.removeItem(chave); onBoletoCriado();
-      }
-      if (!editar && form.recorrente) await apiJson('/boletos/recorrentes', { method: 'POST', body: JSON.stringify({ ...dados, vencimento_dia: Number(form.vencimento.slice(8, 10)) }) });
+      await salvarCadastro({
+        form: podeRecorrencia ? form : { ...form, recorrente: false },
+        inicial, boletoId: boletoEditando?.id, contaSalva, rascunho, enviar: apiJson,
+        aoSalvarConta: modeloPendente => { setContaSalva(modeloPendente); onBoletoCriado(); },
+      });
       onFechar();
     } catch (e) { setErro(e.message); }
     finally { lock.current = false; setSalvando(false); }
   };
-  const fechar = () => { if (!editar) sessionStorage.removeItem(chave); onFechar(); };
+  const fechar = () => { if (!editar && !contaSalva) rascunho.limpar(); onFechar(); };
+  const concluirSemModelo = () => { rascunho.limpar(); onFechar(); };
   return <><Dialog ref={dialog} aberto={aberto} titulo={editar ? 'Editar Boleto' : 'Novo Boleto'} descricao="Preencha os dados e confira antes de salvar." onFechar={fechar} ocupado={salvando} alterado={alterado && !contaSalva} largo>
-    {contaSalva ? <><div className="notice notice-success" role="status">A conta foi salva. Falta concluir o modelo recorrente; tentar novamente não duplicará a conta.</div>{erro && <p role="alert" className="notice notice-error">{erro}</p>}<div className="dialog-actions"><button type="button" className="button-secondary" disabled={salvando} onClick={fechar}>Concluir sem modelo</button><button type="button" className="button-primary" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando...' : 'Tentar salvar modelo'}</button></div></> : <form onSubmit={salvar}>
+    {contaSalva ? <><div className="notice notice-success" role="status">A conta foi salva. Falta concluir o modelo recorrente; tentar novamente não duplicará a conta.</div>{!podeRecorrencia && <p className="notice">Seu acesso atual não permite salvar o modelo recorrente.</p>}{erro && <p role="alert" className="notice notice-error">{erro}</p>}<div className="dialog-actions"><button type="button" className="button-secondary" disabled={salvando} onClick={concluirSemModelo}>Concluir sem modelo</button><button type="button" className="button-primary" disabled={salvando || !podeRecorrencia} onClick={salvar}>{salvando ? 'Salvando...' : 'Tentar salvar modelo'}</button></div></> : <form onSubmit={salvar}>
       {!editar && inicial.fornecedor && <p className="notice">Rascunho recuperado. Confira os dados antes de salvar.</p>}
       {aviso && <p className="notice" role="status">{aviso}</p>}
       <fieldset disabled={salvando} style={{ border: 0, padding: 0, margin: 0 }}>

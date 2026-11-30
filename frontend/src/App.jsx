@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useMemo, useCallback, useEffect, useSyncExternalStore, lazy, Suspense } from 'react';
 import { apiFetch, apiJson, exigirSucesso } from './api.js';
 import { dataLocal, filtrarBoletos, selecionaveis, resumoPrazo, moeda } from './boletosView.js';
 import Sidebar from './components/Sidebar.jsx';
@@ -17,8 +17,19 @@ const AuditoriaPage = lazy(() => import('./components/AuditoriaPage.jsx'));
 const AdminPage = lazy(() => import('./components/AdminPage.jsx'));
 const MetasPage = lazy(() => import('./components/MetasPage.jsx'));
 const PaginaPerfil = lazy(() => import('./components/PaginaPerfil.jsx'));
-const titulos = { dashboard: 'Resumo financeiro', boletos: 'Contas a pagar', fornecedores: 'Fornecedores', relatorios: 'Relatórios', auditoria: 'Histórico', admin: 'Administração', metas: 'Metas', perfil: 'Meu perfil' };
+const titulos = { dashboard: 'Resumo', boletos: 'Contas a pagar', fornecedores: 'Fornecedores', relatorios: 'Relatórios', auditoria: 'Histórico', admin: 'Administração', metas: 'Metas', perfil: 'Meu perfil' };
 const filtrosIniciais = () => ({ mes: dataLocal().slice(0, 7), inicio: '', fim: '', status: 'todos', dia: '', fornecedor: '', busca: '' });
+const consultaDesktop = window.matchMedia('(min-width: 1024px)');
+const desktopAtual = () => consultaDesktop.matches;
+const observarDesktop = callback => {
+  consultaDesktop.addEventListener('change', callback);
+  return () => consultaDesktop.removeEventListener('change', callback);
+};
+const cardsPrazo = [
+  { status: 'vencidos', titulo: 'Vencidos', icone: 'alerta', tom: 'danger' },
+  { status: 'vencendo', titulo: 'Vencem hoje', icone: 'calendario', tom: 'warning' },
+  { status: 'proximos', titulo: 'Próximos 7 dias', icone: 'boleto', tom: 'success' },
+];
 
 export default function App() {
   const [estaLogado, setEstaLogado] = useState(false);
@@ -31,6 +42,8 @@ export default function App() {
   const [carregando, setCarregando] = useState(false);
   const [erroLista, setErroLista] = useState('');
   const [sidebarAberta, setSidebarAberta] = useState(false);
+  const [sidebarCompacta, setSidebarCompacta] = useState(false);
+  const desktop = useSyncExternalStore(observarDesktop, desktopAtual);
   const [pagina, setPagina] = useState('dashboard');
   const [tema, setTema] = useState(() => localStorage.getItem('atend-tema') || 'dark');
   const [filtros, setFiltros] = useState(filtrosIniciais);
@@ -88,6 +101,10 @@ export default function App() {
   const atual = Math.min(pg, Math.max(1, Math.ceil(filtrados.length / 25)));
   const prazos = resumoPrazo(filtrados, hoje);
   const total = lista => lista.reduce((s, b) => s + Number(b.valor), 0);
+  const valorPago = total(filtrados.filter(b => b.status === 'Pago'));
+  const valorEmAberto = total(selecionaveis(filtrados));
+  const proporcaoPaga = valorPago + valorEmAberto > 0
+    ? Math.min(100, Math.max(0, (valorPago / (valorPago + valorEmAberto)) * 100)) : 0;
   const meses = useMemo(() => {
     const opcoes = new Set([dataLocal().slice(0, 7), filtros.mes, ...boletos.map(b => b.vencimento.slice(0, 7))]);
     const agora = new Date();
@@ -129,20 +146,77 @@ export default function App() {
     } catch (e) { mostrarToast(e.message, 'erro'); }
   };
   if (!estaLogado) return <Login username={username} senha={senha} setUsername={setUsername} setSenha={setSenha} erro={erro} carregando={carregandoLogin} onSubmit={login} />;
+  const menuAberto = !desktop && sidebarAberta;
+  const mostrarResumo = pagina === 'dashboard';
+  const novoBoleto = () => setCadastro({});
+  const iniciais = (perfil.nome || perfil.username || '').trim().split(/\s+/).slice(0, 2).map(nome => nome[0]).join('');
+
   return <div className="app-shell">
-    <Sidebar aberta={sidebarAberta} setAberta={setSidebarAberta} paginaAtual={pagina} setPaginaAtual={navegar} onSair={sair} tema={tema} onTemaChange={setTema} notificacoes={{ atrasados: prazos.vencidos.quantidade }} usuarioAdmin={perfil.admin} />
-    <div className="app-content"><header className="app-header" aria-label={titulos[pagina]}><div className="actions-row"><button type="button" className="icon-button app-menu-toggle" onClick={() => setSidebarAberta(true)} aria-label="Abrir menu"><Icon name="menu" /></button><h1>FINANCEIRO <span>ATEND-CAR</span></h1></div><button type="button" className="button-secondary" onClick={() => navegar('perfil')}><Icon name="usuario" size={16} /><span>{perfil.nome}</span></button></header>
-      <main className="app-main">
-        {pagina === 'dashboard' && <><div className="section-heading dashboard-heading"><div><h2>Olá, {perfil.nome?.split(' ')[0]}</h2><p>Acompanhe as contas que precisam de atenção.</p></div><span className="subtle">{new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</span></div>
-          <div className="summary-grid">{[{ status: 'vencidos', titulo: 'Vencidos', icone: 'alerta', tom: 'danger' }, { status: 'vencendo', titulo: 'Vencem hoje', icone: 'calendario', tom: 'warning' }, { status: 'proximos', titulo: 'Próximos 7 dias', icone: 'boleto', tom: 'success' }].map(c => <button key={c.status} type="button" className={`summary-card ${c.tom}`} aria-pressed={filtros.status === c.status} onClick={() => mudarFiltros({ status: filtros.status === c.status ? 'todos' : c.status })}><div className="summary-label"><span>{c.titulo}</span><Icon name={c.icone} /></div><strong>{carregando ? '…' : moeda(prazos[c.status].valor)}</strong><span>{prazos[c.status].quantidade} contas · Ver contas <Icon name="seta" size={14} /></span></button>)}</div>
-          <div className="period-summary"><span>Resumo do mês selecionado</span><button type="button" className="link-button" onClick={() => mudarFiltros({ status: 'pagos' })}>Pago: {moeda(total(filtrados.filter(b => b.status === 'Pago')))}</button><button type="button" className="link-button" onClick={() => mudarFiltros({ status: 'pendentes' })}>Em aberto: {moeda(total(selecionaveis(filtrados)))}</button></div></>}
-        {['dashboard', 'boletos'].includes(pagina) && <BoletosList itens={filtrados.slice((atual - 1) * 25, atual * 25)} filtros={filtros} onFiltros={mudarFiltros} meses={meses} fornecedores={[...new Set(boletos.map(b => b.fornecedor))].sort()} selecionados={selecionadosAtivos} onSelecionar={id => { const n = new Set(selecionadosAtivos); if (n.has(id)) n.delete(id); else n.add(id); setSelecionados(n); }} onSelecionarPagina={togglePagina} onAbrir={setDetalhe} onNovo={() => setCadastro({})} onCSV={exportar} carregando={carregando} erro={erroLista} onTentar={carregar} pg={atual} onPagina={setPg} totalItens={filtrados.length} totalValor={total(filtrados)} hoje={hoje} />}
+    <a className="skip-link" href="#conteudo" inert={menuAberto}>Ir para o conteúdo</a>
+    <Sidebar aberta={menuAberto} setAberta={setSidebarAberta} desktop={desktop} compacta={sidebarCompacta} paginaAtual={pagina} setPaginaAtual={navegar} onSair={sair} tema={tema} onTemaChange={setTema} notificacoes={{ atrasados: boletos.filter(b => b.status !== 'Pago' && b.vencimento < hoje).length }} usuarioAdmin={perfil.admin} />
+    <div className="app-content" inert={menuAberto}>
+      <header className="app-header">
+        <div className="app-header-path">
+          <button
+            type="button"
+            className="icon-button app-menu-toggle"
+            onClick={() => desktop ? setSidebarCompacta(v => !v) : setSidebarAberta(true)}
+            aria-label={desktop && !sidebarCompacta ? 'Recolher menu' : 'Abrir menu'}
+            aria-expanded={desktop ? !sidebarCompacta : menuAberto}
+            aria-controls="app-sidebar"
+          ><Icon name={desktop ? 'painel' : 'menu'} /></button>
+          <span className="app-header-brand">Financeiro</span>
+          <span className="app-header-separator" aria-hidden="true">/</span>
+          <span className="app-header-location">{titulos[pagina]}</span>
+        </div>
+        <button type="button" className="profile-trigger" aria-label="Meu perfil" onClick={() => navegar('perfil')}>
+          <span className="profile-initials" aria-hidden="true">{iniciais || <Icon name="usuario" size={16} />}</span>
+          <span className="profile-name">{perfil.nome || perfil.username}</span>
+        </button>
+      </header>
+      <main className="app-main" id="conteudo" tabIndex={-1}>
+        {mostrarResumo && <>
+          <div className="dashboard-heading">
+            <div>
+              <time className="dashboard-date" dateTime={hoje}><Icon name="calendario" size={15} />{new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</time>
+              <h1>Resumo financeiro</h1>
+              <p>Contas vencidas e vencimentos dos próximos dias.</p>
+            </div>
+            <button type="button" className="button-primary" onClick={novoBoleto}><Icon name="mais" size={18} />Novo Boleto</button>
+          </div>
+          <div className="summary-grid dashboard-summary">
+            {cardsPrazo.map(({ status, titulo, icone, tom }) => {
+              const { quantidade, valor } = prazos[status];
+              return <button
+                key={status}
+                type="button"
+                className={`summary-card ${tom}`}
+                aria-controls="lista-contas"
+                aria-pressed={filtros.status === status}
+                onClick={() => mudarFiltros({ status: filtros.status === status ? 'todos' : status })}
+              >
+                <span className="summary-label"><span className="summary-icon"><Icon name={icone} size={18} /></span>{titulo}</span>
+                <strong>{carregando || erroLista ? '—' : moeda(valor)}</strong>
+                <span className="summary-card-footer"><span>{carregando || erroLista ? '—' : `${quantidade} ${quantidade === 1 ? 'conta' : 'contas'}`}</span><Icon name="seta" size={16} /></span>
+              </button>;
+            })}
+          </div>
+          <section className="period-summary" aria-label="Resumo dos resultados">
+            <div className="period-summary-heading"><h2>Resumo dos resultados</h2></div>
+            <div className="period-bar" aria-hidden="true"><span style={{ width: `${carregando || erroLista ? 0 : proporcaoPaga}%` }} /></div>
+            <div className="period-totals">
+              <button type="button" className="period-total period-total-paid" aria-pressed={filtros.status === 'pagos'} onClick={() => mudarFiltros({ status: 'pagos' })}><span>Pago</span><strong>{carregando || erroLista ? '—' : moeda(valorPago)}</strong></button>
+              <button type="button" className="period-total" aria-pressed={filtros.status === 'pendentes'} onClick={() => mudarFiltros({ status: 'pendentes' })}><span>Em aberto</span><strong>{carregando || erroLista ? '—' : moeda(valorEmAberto)}</strong></button>
+            </div>
+          </section>
+        </>}
+        {['dashboard', 'boletos'].includes(pagina) && <BoletosList noResumo={mostrarResumo} itens={filtrados.slice((atual - 1) * 25, atual * 25)} filtros={filtros} onFiltros={mudarFiltros} meses={meses} fornecedores={[...new Set(boletos.map(b => b.fornecedor))].sort()} selecionados={selecionadosAtivos} onSelecionar={id => { const n = new Set(selecionadosAtivos); if (n.has(id)) n.delete(id); else n.add(id); setSelecionados(n); }} onSelecionarPagina={togglePagina} onAbrir={setDetalhe} onNovo={novoBoleto} onCSV={exportar} carregando={carregando} erro={erroLista} onTentar={carregar} pg={atual} onPagina={setPg} totalItens={filtrados.length} totalValor={total(filtrados)} hoje={hoje} />}
         <Suspense fallback={<div className="empty-state" role="status">Carregando página...</div>}>
           {pagina === 'perfil' && <PaginaPerfil usuarioPerfil={perfil} />}
           {pagina === 'fornecedores' && <FornecedoresPage mostrarToast={mostrarToast} />}
           {pagina === 'relatorios' && <RelatoriosPage mostrarToast={mostrarToast} />}
           {pagina === 'auditoria' && <AuditoriaPage />}
-          {pagina === 'admin' && perfil.admin && <AdminPage mostrarToast={mostrarToast} />}
+          {pagina === 'admin' && perfil.admin && <AdminPage mostrarToast={mostrarToast} onCategoriasAlteradas={carregar} />}
           {pagina === 'metas' && <MetasPage mostrarToast={mostrarToast} />}
         </Suspense>
       </main>

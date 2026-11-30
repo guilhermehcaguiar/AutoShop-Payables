@@ -1,7 +1,8 @@
 import Icon from './Icon.jsx';
 import AccordionSection from './AccordionSection.jsx';
 import { useState, useEffect, useCallback } from 'react';
-import { apiFetch, exigirSucesso } from '../api.js';
+import { apiJson } from '../api.js';
+import { consultarDre, consultarRelatorio, periodoRelatorio } from '../relatorios.js';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts';
 import { SkeletonResumo, SkeletonGrafico } from './Skeleton';
 import { jsPDF } from 'jspdf';
@@ -33,27 +34,9 @@ const [pdfPronto, setPdfPronto] = useState(null);
   // === EFFECTS / API ===
   const fetchRelatorio = useCallback(async (signal) => {
     setCarregando(true); setErroRelatorio('');
-    if (diaInicio && diaFim && Number(diaInicio) > Number(diaFim)) { setErroRelatorio('O dia inicial deve ser anterior ao dia final.'); setCarregando(false); return; }
-    const token = localStorage.getItem('token');
-    const paramsBase = new URLSearchParams({ ano, mes });
-    if (diaInicio) paramsBase.set('dia_inicio', diaInicio);
-    if (diaFim) paramsBase.set('dia_fim', diaFim);
-    const paramsF = new URLSearchParams(paramsBase);
-    const paramsC = new URLSearchParams(paramsBase);
-    if (filtroStatusRel) {
-      paramsF.set('status', filtroStatusRel);
-      paramsC.set('status', filtroStatusRel);
-    }
     try {
-      const [respM, respF, respC, respP, respE] = await Promise.all([
-        apiFetch(`/relatorio/mensal?${paramsBase}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/relatorio/fornecedores?${paramsF}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/relatorio/categorias?${paramsC}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/boletos/projecao-fluxo?${paramsBase}`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-        apiFetch(`/boletos/evolucao-mensal`, { signal, headers: { 'Authorization': `Bearer ${token}` } }),
-      ]);
-      await Promise.all([respM, respF, respC, respP, respE].map(r => exigirSucesso(r)));
-      const [dadosM, dadosF, dadosC, dadosP, dadosE] = await Promise.all([respM, respF, respC, respP, respE].map(r => r.json()));
+      const periodo = periodoRelatorio(ano, mes, diaInicio, diaFim);
+      const [dadosM, dadosF, dadosC, dadosP, dadosE] = await consultarRelatorio(apiJson, periodo, filtroStatusRel, signal);
       if (signal?.aborted) return;
       setMensal(dadosM); setPorFornecedor(dadosF); setPorCategoria(dadosC); setProjecao(dadosP); setEvolucao(dadosE);
     } catch (e) { if (!signal?.aborted) setErroRelatorio(e.message); } finally { if (!signal?.aborted) setCarregando(false); }
@@ -105,22 +88,10 @@ const [pdfPronto, setPdfPronto] = useState(null);
       if (pdfWindow) pdfWindow.document.write('Carregando PDF...');
     }
     try {
-      const pdfParams = new URLSearchParams({ ano, mes });
-      if (diaInicio) pdfParams.set('dia_inicio', diaInicio);
-      if (diaFim) pdfParams.set('dia_fim', diaFim);
-      const [respM, respC] = await Promise.all([
-        apiFetch(`/relatorio/mensal?${pdfParams}`),
-        apiFetch(`/relatorio/categorias?${pdfParams}`),
-      ]);
-      await exigirSucesso(respC);
-      if (!respM.ok) { mostrarToast?.('Erro ao carregar dados', 'erro'); setExportando(false); return; }
-
-      const m = await respM.json();
-      const cats = respC.ok ? await respC.json() : [];
+      const periodo = periodoRelatorio(ano, mes, diaInicio, diaFim);
+      const [m, cats] = await consultarDre(apiJson, periodo);
       const totalGeral = (m.total_pago || 0) + (m.total_pendente || 0);
-
-      const totalDias = diaInicio && diaFim ? (parseInt(diaFim) - parseInt(diaInicio) + 1) : new Date(ano, mes, 0).getDate();
-      const mediaDiaria = totalDias > 0 ? totalGeral / totalDias : 0;
+      const mediaDiaria = totalGeral / periodo.dias;
       const maiorCat = (Array.isArray(cats) ? cats : []).reduce((max, c) => (c.total > (max?.total || 0) ? c : max), null);
 
       let doc;
@@ -239,9 +210,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
         doc.setFontSize(7);
         doc.setTextColor(100, 116, 139);
         const dataEmissao = new Date().toLocaleDateString('pt-BR');
-        const periodoLabel = diaInicio && diaFim
-          ? `${diaInicio}/${diaFim} ${nomeMes} ${ano}`
-          : `${nomeMes} ${ano}`;
+        const periodoLabel = [periodo.intervalo, nomeMes, ano].filter(Boolean).join(' ');
         doc.text(`Emissão: ${dataEmissao}`, ml, y);
         doc.text(`Período: ${periodoLabel}`, ml + cw, y, { align: 'right' });
 
@@ -295,7 +264,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
         doc.setTextColor(46, 204, 113);
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
-        doc.text('Boletos no Mês', innerX + colPad, ry + 4);
+        doc.text('Boletos no período', innerX + colPad, ry + 4);
         doc.text(String(m.total_boletos || 0), innerX + innerW - colPad, ry + 4, { align: 'right' });
         ry += dataRowH + 1;
 
@@ -345,7 +314,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
         checkPageBreak(resumoH + 14);
         const maxCatName = maiorCat?.categoria || '—';
         const maxCatVal = maiorCat?.total ? fmt(Number(maiorCat.total)) : '—';
-        sectionTitle('Resumo do Mês', y);
+        sectionTitle('Resumo do período', y);
         y += 11;
         card(ml, cw, resumoH, y);
         const rsY = y + 3;
@@ -433,15 +402,15 @@ const [pdfPronto, setPdfPronto] = useState(null);
   // === RENDER ===
   return (
     <div className="space-y-6">
-      <section className="app-section"><div className="section-heading page-heading"><div><h2>Relatórios</h2><p>Confira o fluxo de caixa e os resultados do período.</p></div><Icon name="relatorios" size={24} className="subtle" /></div><div className="report-filters">
+      <section className="app-section"><div className="section-heading page-heading"><div><h1>Relatórios</h1><p>Confira o fluxo de caixa e os resultados do período.</p></div><Icon name="relatorios" size={24} className="subtle" /></div><div className="report-filters">
         <select aria-label="Mês do relatório" value={mes} onChange={(e) => { setMes(Number(e.target.value)); setDiaInicio(''); setDiaFim(''); }}
-          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
+          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
             <option key={m} value={m}>{new Date(ano, m - 1).toLocaleDateString('pt-BR', { month: 'long' }).replace(/^\w/, (c) => c.toUpperCase())}</option>
           ))}
         </select>
         <select aria-label="Ano do relatório" value={ano} onChange={(e) => { setAno(Number(e.target.value)); setDiaInicio(''); setDiaFim(''); }}
-          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
+          className="bg-atend-bg border border-atend-border rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:border-atend-verde/60 transition-all duration-200 cursor-pointer active:scale-[0.98]">
           {[...new Set([agora.getFullYear() - 1, agora.getFullYear(), agora.getFullYear() + 1, ano])].sort((a, b) => b - a).map((a) => (<option key={a} value={a}>{a}</option>))}
         </select>
         <div className="field"><label htmlFor="relatorio-inicio">De</label><input id="relatorio-inicio" type="date" value={dataFiltro(diaInicio)} onChange={e => alterarDataFiltro(true, e.target.value)} /></div>
@@ -465,7 +434,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
               className="summary-card report-summary group">
               <div className="summary-label"><span>Total Pago</span><Icon name="check" /></div>
               <p className={`text-2xl font-extrabold tracking-tight ${filtroStatusRel === 'Pago' ? 'text-atend-verde' : 'text-white group-hover:text-atend-verde group-active:text-atend-verde'} transition-colors`}>{mensal ? formatar(mensal.total_pago) : 'R$ 0,00'}</p>
-              <p className="text-xs text-slate-500 mt-1">{mensal?.total_boletos || 0} boletos no mês</p>
+              <p className="text-xs text-slate-500 mt-1">{mensal?.total_boletos || 0} boletos no período</p>
             </button>
             <button type="button" onClick={() => setFiltroStatusRel(filtroStatusRel === 'Pendente' ? '' : 'Pendente')} aria-pressed={filtroStatusRel === 'Pendente'}
               className="summary-card report-summary warning group">
@@ -531,7 +500,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
             <AccordionSection indice={3} icone="relatorios" titulo="Por Fornecedor / Categoria" descricao="Distribuição de gastos por fornecedor e categoria" aberto={secaoAberta === 3} onToggle={(i) => setSecaoAberta(secaoAberta === i ? null : i)}>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="fornecedores" size={16} className="inline-icon" /> Por Fornecedor</h4>
+                  <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="fornecedores" size={16} className="inline-icon" /> Por Fornecedor</h2>
                   {porFornecedor.length === 0 ? (
                     <p className="text-xs text-slate-500 italic">Nenhum dado no período.</p>
                   ) : (
@@ -553,7 +522,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="categoria" size={16} className="inline-icon" /> Por Categoria</h4>
+                  <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3"><Icon name="categoria" size={16} className="inline-icon" /> Por Categoria</h2>
                   {porCategoria.length === 0 ? (
                     <p className="text-xs text-slate-500 italic">Nenhuma categoria no período.</p>
                   ) : (
@@ -583,7 +552,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
               <div className="flex items-center justify-between mb-4">
                 <p className="text-xs text-slate-400">Receitas e despesas do período</p>
                 <button onClick={exportarPDF} disabled={exportando || carregando || !!erroRelatorio}
-                  className="bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none disabled:opacity-50 text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
+                  className="bg-atend-verde hover:opacity-90 active:scale-[0.98] disabled:opacity-50 text-slate-950 text-xs font-bold px-4 py-2 rounded-lg transition-all duration-200">
                   {exportando ? 'Exportando...' : 'Exportar PDF'}
                 </button>
               </div>
@@ -615,7 +584,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
                       </td>
                     </tr>
                     <tr className="border-t-2 border-atend-border/80">
-                      <td className="px-4 py-3 font-semibold text-white">Boletos no Mês</td>
+                      <td className="px-4 py-3 font-semibold text-white">Boletos no período</td>
                       <td className="px-4 py-3 text-right font-semibold text-white">{mensal?.total_boletos || 0}</td>
                     </tr>
                   </tbody>
@@ -666,7 +635,7 @@ const [pdfPronto, setPdfPronto] = useState(null);
             <p className="text-xs text-slate-500 mb-6 truncate">{pdfPronto.nome}</p>
             <a href={pdfPronto.url} target="_blank" rel="noopener noreferrer"
               onClick={() => setTimeout(() => { URL.revokeObjectURL(pdfPronto.url); setPdfPronto(null); }, 5000)}
-              className="w-full flex items-center justify-center gap-2 bg-atend-verde hover:opacity-90 active:scale-[0.98] focus:outline-none text-slate-950 text-sm font-bold py-3 rounded-xl transition-all duration-200 shadow-lg shadow-atend-verde/10">
+              className="w-full flex items-center justify-center gap-2 bg-atend-verde hover:opacity-90 active:scale-[0.98] text-slate-950 text-sm font-bold py-3 rounded-xl transition-all duration-200 shadow-lg shadow-atend-verde/10">
               <Icon name="documento" size={18} /> Abrir PDF
             </a>
             <p className="text-xs text-slate-500 text-center mt-3">Toque em "Abrir" e depois no ícone de salvar no visualizador de PDF</p>

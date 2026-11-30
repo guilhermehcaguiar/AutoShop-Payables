@@ -14,7 +14,7 @@ export function StatusBoleto({ boleto, hoje }) {
   return <span className={`status-pill status-${tipo}`}><Icon name={tipo === 'pago' ? 'check' : tipo === 'vencido' ? 'alerta' : 'calendario'} size={12} />{texto}</span>;
 }
 
-export default function BoletosList({ itens, filtros, onFiltros, meses, fornecedores, selecionados, onSelecionar, onSelecionarPagina, onAbrir, onNovo, onCSV, carregando, erro, onTentar, pg, onPagina, totalItens, totalValor, hoje }) {
+export default function BoletosList({ noResumo, itens, filtros, onFiltros, meses, fornecedores, selecionados, onSelecionar, onSelecionarPagina, onAbrir, onNovo, onCSV, carregando, erro, onTentar, pg, onPagina, totalItens, totalValor, hoje }) {
   const checkbox = useRef(null);
   const [extras, setExtras] = useState(false);
   const [buscaAberta, setBuscaAberta] = useState(false);
@@ -35,9 +35,16 @@ export default function BoletosList({ itens, filtros, onFiltros, meses, forneced
   const limite = Math.max(1, Math.ceil(totalItens / 25));
   const selecionar = b => <input type="checkbox" aria-label={`Selecionar ${b.fornecedor}, ${moeda(b.valor)}`} checked={selecionados.has(b.id)} onChange={() => onSelecionar(b.id)} disabled={b.status === 'Pago' || carregando || !!erro} />;
   const vazio = <div className="empty-state"><Icon name="busca" size={30} /><h3>{ativo ? 'Nenhum resultado para estes filtros' : 'Nenhuma conta neste período'}</h3><p>{ativo ? 'Tente outro termo ou limpe os filtros para ampliar a busca.' : 'Cadastre um boleto recebido ou uma conta prevista para organizar o financeiro.'}</p><button type="button" className="button-secondary" onClick={ativo ? () => onFiltros({ limpar: true }) : onNovo}>{ativo ? 'Limpar filtros' : 'Cadastrar primeira conta'}</button></div>;
-  return <section className="app-section" aria-label="Contas a pagar">
-    <div className="section-heading"><div><h2>Contas a pagar</h2><p>Confira os vencimentos e registre os pagamentos.</p></div><div className="actions-row"><button type="button" className="button-secondary" onClick={onCSV}><Icon name="download" size={16} />CSV</button><button type="button" className="button-primary" onClick={onNovo}><Icon name="mais" size={16} />Novo Boleto</button></div></div>
-    <div className="filters"><div className="filter-tabs">{tabs.map(t => <button type="button" key={t.id} className="filter-tab" aria-pressed={filtros.status === t.id} onClick={() => onFiltros({ status: t.id })}>{t.nome}</button>)}</div>
+  const Titulo = noResumo ? 'h2' : 'h1';
+  return <section className="app-section bills-section" id="lista-contas" aria-labelledby="titulo-contas">
+    <div className="section-heading">
+      <Titulo id="titulo-contas">Contas a pagar</Titulo>
+      <div className="actions-row">
+        <button type="button" className="button-secondary" onClick={onCSV}><Icon name="download" size={16} />Exportar CSV</button>
+        {!noResumo && <button type="button" className="button-primary" onClick={onNovo}><Icon name="mais" size={18} />Novo Boleto</button>}
+      </div>
+    </div>
+    <div className="filters"><div className="filter-tabs" role="group" aria-label="Status da conta">{tabs.map(t => <button type="button" key={t.id} className="filter-tab" aria-pressed={filtros.status === t.id} onClick={() => onFiltros({ status: t.id })}>{t.nome}</button>)}</div>
       <div className="filter-row">
         <div className="field"><label htmlFor="filtro-mes">Mês</label><select id="filtro-mes" value={filtros.mes} disabled={!!(filtros.inicio || filtros.fim)} onChange={e => mudarMes(e.target.value)}><option value="">Todos os meses</option>{meses.map(m => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}</select></div>
         <div className="field"><label htmlFor="filtro-dia">Dia do vencimento</label><select id="filtro-dia" value={filtros.dia} onChange={e => onFiltros({ dia: e.target.value, inicio: '', fim: '' })}><option value="">Todos os dias</option>{Array.from({ length: diasDoMes(filtros.mes) }, (_, i) => String(i + 1).padStart(2, '0')).map(dia => <option key={dia}>{dia}</option>)}</select></div>

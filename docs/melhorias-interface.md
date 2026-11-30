@@ -10,7 +10,7 @@
 - Lista com busca, filtros de prazo, mês, intervalo, dia e fornecedor; banco e método são colunas opcionais. Cards no mobile e estados de carregamento, erro e vazio com ações claras.
 - Fornecedores e histórico com busca, recuperação de falhas e cards no mobile. Detalhes do histórico podem ser expandidos sem truncar o conteúdo.
 - Modais principais usam `dialog` nativo, foco contido/restaurado, Escape e confirmação de descarte. Os formulários bloqueiam novos envios enquanto salvam.
-- Relatórios cancelam requisições antigas quando o período muda, mostram erros e respeitam o número de dias de cada mês. Dependências de efeitos corrigidas no relatório e na Administração.
+- Relatórios cancelam requisições antigas quando o período muda. A tela e o DRE em PDF usam o mesmo recorte inclusivo de vencimentos, incluindo intervalos com apenas um limite.
 - Páginas secundárias e scanner carregam sob demanda.
 - Administração, Relatórios, Metas e Perfil usam ícones SVG do mesmo conjunto do menu e do dashboard, sem emojis. Títulos, campos do perfil, seções expansíveis e ações seguem os cards e bordas neutras do sistema. Relatórios preservam as cores dos gráficos e a geração de PDF.
 - As seções expansíveis compartilham `AccordionSection.jsx`, com identificação acessível e conteúdo fechado fora da navegação por teclado. As ações das metas usam o diálogo nativo compartilhado.
@@ -21,12 +21,12 @@
 
 - Seleção em lote inclui somente contas pendentes da página; mudar filtros limpa a seleção. A confirmação mostra quantidade, valor total, contas, banco, método e data.
 - A ação se chama **Registrar pagamento**: atualiza o controle financeiro de um pagamento já realizado.
-- O backend usa uma transação e trava as contas selecionadas. Se alguma estiver paga, excluída ou indisponível, rejeita todo o lote sem registrar pagamentos parciais. IDs repetidos são deduplicados.
+- O registro individual, o lote e a reversão travam os boletos antes de alterar seu estado. Se alguma conta do lote estiver paga, excluída ou indisponível, a transação rejeita o lote inteiro. A auditoria é registrada separadamente depois da confirmação da transação.
 - A data de pagamento não pode estar no futuro. Banco, método e data são enviados também no lote.
 - Previsões podem ser cadastradas sem código. Códigos vazios não participam da checagem de duplicidade.
 - O modelo recorrente guarda fornecedor, valor, categoria e dia, sem reutilizar o código de barras nas próximas contas. A opção aparece para administradores, que gerenciam os modelos na Administração.
-- Se a conta for salva e o modelo falhar, o formulário mostra o resultado parcial e reenvia somente o modelo.
-- O scanner preserva câmera/upload e os seletores existentes. A leitura valida e preenche o código; valor e vencimento passam por revisão explícita antes de serem aplicados. O fator de vencimento pode corresponder a duas épocas: compare com o documento impresso.
+- Depois que a gravação da conta é confirmada, o cadastro guarda o modelo pendente na sessão. Reabrir o formulário ou entrar novamente permite tentar só o modelo. A opção **Concluir sem modelo** encerra essa pendência.
+- O scanner serializa o uso da câmera entre sessões, inclusive ao fechar e reabrir durante a inicialização. A leitura por câmera ou arquivo valida e preenche o código. Valor e vencimento passam por revisão explícita antes de serem aplicados. O fator de vencimento pode corresponder a duas épocas: compare com o documento impresso.
 - Rascunhos de novo cadastro ficam no `sessionStorage`, associados ao usuário. Uma resposta 401 pede novo login e preserva o rascunho. Descartar ou concluir o cadastro limpa o rascunho. Não é armazenamento permanente nem modo offline.
 
 ## Arquivos
@@ -34,7 +34,7 @@
 - Integração: `frontend/src/App.jsx`, `api.js`, `main.jsx`, `index.css`, `app-ui.css`, `boletosView.js`, `dadosBoleto.js`, `formatar.js`.
 - Componentes: `Login.jsx`, `Login.css`, `Sidebar.jsx`, `Icon.jsx`, `Dialog.jsx`, `ConfirmDialog.jsx`, `Toast.jsx`, `BoletosList.jsx`, `ModalNovoBoleto.jsx`, `ModalAcaoBoleto.jsx`, `ModalPagamento.jsx`, `FornecedoresPage.jsx`, `AuditoriaPage.jsx`, `RelatoriosPage.jsx`, `AdminPage.jsx`, `MetasPage.jsx`, `PaginaPerfil.jsx`, `AccordionSection.jsx`, `ScannerBoleto.jsx`.
 - Backend: `backend/main.py`; nenhum arquivo de migração ou modelo de banco foi alterado.
-- Testes: `frontend/tests/boletos-view.test.mjs`, `login-browser.mjs`, `scanner-browser.mjs` e `backend/tests/test_pagamentos_unit.py`.
+- Testes de regressão: `frontend/tests/` e `backend/tests/`.
 
 ## Validação
 
@@ -51,10 +51,10 @@ npm run test:scanner:browser
 Na raiz:
 
 ```sh
-python -m unittest discover -s backend/tests -p test_pagamentos_unit.py
+DATABASE_URL=postgresql://localhost/autoshop_test python -m pytest backend/tests
 ```
 
-O teste do backend é isolado: extrai as funções e schemas do arquivo por AST e usa conexões simuladas. Não importa a aplicação, não executa migrações e não acessa o banco.
+Use um banco PostgreSQL dedicado a testes. A suíte executa as migrações da aplicação e testa relatórios e pagamentos pelo HTTP. O teste de concorrência usa duas conexões e um schema próprio.
 
 O teste de login usa API simulada. Cobre autenticação, senha visível, Caps Lock, envio único, scanner, revisão de leitura, filtros, lote, falha e retry, previsão, navegação mobile, expiração da sessão, recuperação do rascunho e falha parcial de recorrência. Capturas ficam em `frontend/.local/login-browser/` (login desktop/mobile, dashboard, contas, menu e fornecedores).
 

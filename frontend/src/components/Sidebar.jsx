@@ -10,7 +10,7 @@ const paginas = [
   { id: 'perfil', nome: 'Meu perfil', icon: 'usuario' },
 ];
 
-export default function Sidebar({ aberta, setAberta, paginaAtual, setPaginaAtual, onSair, tema, onTemaChange, notificacoes, usuarioAdmin }) {
+export default function Sidebar({ aberta, setAberta, desktop, compacta, paginaAtual, setPaginaAtual, onSair, tema, onTemaChange, notificacoes, usuarioAdmin }) {
   const menu = useRef(null);
   useEffect(() => {
     if (!aberta) return;
@@ -32,14 +32,29 @@ export default function Sidebar({ aberta, setAberta, paginaAtual, setPaginaAtual
   }, [aberta, setAberta]);
   const itens = usuarioAdmin ? [...paginas, { id: 'metas', nome: 'Metas', icon: 'metas' }, { id: 'admin', nome: 'Administração', icon: 'ajustes' }] : paginas;
   return <>
-    {aberta && <button className="sidebar-overlay" aria-label="Fechar menu" onClick={() => setAberta(false)} />}
-    <aside ref={menu} inert={!aberta} id="app-sidebar" className={`app-sidebar ${aberta ? 'sidebar-open' : ''}`} aria-label="Menu principal">
-      <div className="sidebar-brand"><span>Atend-Car</span><button type="button" className="icon-button sidebar-close" aria-label="Fechar menu" onClick={() => setAberta(false)}><Icon name="fechar" /></button></div>
-      <p className="sidebar-caption">GESTÃO FINANCEIRA</p>
-      <nav>{itens.map(item => <button key={item.id} type="button" aria-current={paginaAtual === item.id ? 'page' : undefined} onClick={() => { setPaginaAtual(item.id); setAberta(false); }}><Icon name={item.icon} /><span>{item.nome}</span></button>)}</nav>
-      {notificacoes?.atrasados > 0 && <div className="sidebar-note"><Icon name="alerta" size={16} /><span>{notificacoes.atrasados} contas vencidas</span></div>}
-      <div className="sidebar-bottom"><p>Aparência</p><div className="sidebar-themes">{[{ id: 'dark', nome: 'Escuro', icon: 'lua' }, { id: 'light', nome: 'Claro', icon: 'sol' }, { id: 'system', nome: 'Sistema', icon: 'sistema' }].map(t => <button key={t.id} type="button" title={t.nome} aria-label={`Tema ${t.nome}`} aria-pressed={tema === t.id} onClick={() => onTemaChange(t.id)}><Icon name={t.icon} size={18} /></button>)}</div><button type="button" className="sidebar-logout" onClick={onSair}><Icon name="sair" size={18} />Sair da conta</button></div>
+    {aberta && <button className="sidebar-overlay" tabIndex={-1} aria-label="Fechar menu" onClick={() => setAberta(false)} />}
+    <aside ref={menu} inert={!desktop && !aberta} id="app-sidebar" className={`app-sidebar ${aberta ? 'sidebar-open' : ''} ${desktop && compacta ? 'sidebar-compact' : ''}`} aria-label="Menu principal">
+      <div className="sidebar-brand">
+        <span className="sidebar-wordmark">Atend-Car</span>
+        {desktop && compacta && <span className="sidebar-monogram" aria-hidden="true">A</span>}
+        {!desktop && <button type="button" className="icon-button sidebar-close" aria-label="Fechar menu" onClick={() => setAberta(false)}><Icon name="fechar" /></button>}
+      </div>
+      <nav aria-label="Páginas do financeiro">
+        {itens.map(item => (
+          <button key={item.id} type="button" title={desktop && compacta ? item.nome : undefined} aria-current={paginaAtual === item.id ? 'page' : undefined} onClick={() => setPaginaAtual(item.id)}>
+            <Icon name={item.icon} /><span className="sidebar-nav-label">{item.nome}</span>
+            {item.id === 'boletos' && notificacoes?.atrasados > 0 && <span className="sidebar-count" aria-label={`${notificacoes.atrasados} contas vencidas`}>{notificacoes.atrasados}</span>}
+          </button>
+        ))}
+      </nav>
+      <div className="sidebar-bottom">
+        <p className="sidebar-theme-label">Aparência</p>
+        <div className="sidebar-themes" role="group" aria-label="Aparência">
+          {[{ id: 'dark', nome: 'Escuro', icon: 'lua' }, { id: 'light', nome: 'Claro', icon: 'sol' }, { id: 'system', nome: 'Sistema', icon: 'sistema' }].map(t => <button key={t.id} type="button" title={t.nome} aria-label={`Tema ${t.nome}`} aria-pressed={tema === t.id} onClick={() => onTemaChange(t.id)}><Icon name={t.icon} size={17} /></button>)}
+        </div>
+        <button type="button" className="sidebar-logout" title={desktop && compacta ? 'Sair da conta' : undefined} onClick={onSair}><Icon name="sair" size={18} /><span className="sidebar-nav-label">Sair da conta</span></button>
+      </div>
     </aside>
-    <nav className="mobile-nav" aria-label="Acesso rápido">{paginas.slice(0, 3).map(item => <button key={item.id} type="button" aria-current={paginaAtual === item.id ? 'page' : undefined} onClick={() => { setPaginaAtual(item.id); setAberta(false); }}><Icon name={item.icon} /><span>{item.nome}</span></button>)}<button type="button" aria-expanded={aberta} aria-controls="app-sidebar" onClick={() => setAberta(v => !v)}><Icon name="menu" /><span>Mais</span></button></nav>
+    <nav className="mobile-nav" inert={aberta} aria-label="Acesso rápido">{paginas.slice(0, 3).map(item => <button key={item.id} type="button" aria-current={paginaAtual === item.id ? 'page' : undefined} onClick={() => setPaginaAtual(item.id)}><Icon name={item.icon} /><span>{item.nome}</span></button>)}<button type="button" aria-expanded={aberta} aria-controls="app-sidebar" onClick={() => setAberta(v => !v)}><Icon name="menu" /><span>Mais</span></button></nav>
   </>;
 }
