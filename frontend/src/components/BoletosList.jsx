@@ -2,12 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { formatarData, moeda, selecionaveis } from '../boletosView.js';
 
-function diasDoMes(mes) {
-  if (!mes) return 31;
-  const [ano, numeroMes] = mes.split('-').map(Number);
-  return new Date(ano, numeroMes, 0).getDate();
-}
-
 export function StatusBoleto({ boleto, hoje }) {
   const tipo = boleto.status === 'Pago' ? 'pago' : boleto.vencimento < hoje ? 'vencido' : boleto.vencimento === hoje ? 'hoje' : 'pendente';
   const texto = { pago: 'Pago', vencido: 'Vencido', hoje: 'Vence hoje', pendente: 'Pendente' }[tipo];
@@ -28,10 +22,11 @@ export default function BoletosList({ noResumo, itens, filtros, onFiltros, meses
   const tabs = [{ id: 'todos', nome: 'Todos' }, { id: 'pendentes', nome: 'Pendentes' }, { id: 'pagos', nome: 'Pagos' }, { id: 'vencidos', nome: 'Vencidos' }, { id: 'vencendo', nome: 'Hoje' }, { id: 'proximos', nome: 'Próximos 7 dias' }];
   const ativo = filtros.busca || filtros.fornecedor || filtros.dia || filtros.inicio || filtros.fim || filtros.status !== 'todos';
 
-  const mudarMes = mes => {
-    const dia = Number(filtros.dia) > diasDoMes(mes) ? '' : filtros.dia;
-    onFiltros({ mes, dia });
-  };
+  const mudarDia = data => onFiltros({
+    inicio: data,
+    fim: data,
+    ...(data ? { mes: data.slice(0, 7) } : {}),
+  });
   const limite = Math.max(1, Math.ceil(totalItens / 25));
   const selecionar = b => <input type="checkbox" aria-label={`Selecionar ${b.fornecedor}, ${moeda(b.valor)}`} checked={selecionados.has(b.id)} onChange={() => onSelecionar(b.id)} disabled={b.status === 'Pago' || carregando || !!erro} />;
   const vazio = <div className="empty-state"><Icon name="busca" size={30} /><h3>{ativo ? 'Nenhum resultado para estes filtros' : 'Nenhuma conta neste período'}</h3><p>{ativo ? 'Tente outro termo ou limpe os filtros para ampliar a busca.' : 'Cadastre um boleto recebido ou uma conta prevista para organizar o financeiro.'}</p><button type="button" className="button-secondary" onClick={ativo ? () => onFiltros({ limpar: true }) : onNovo}>{ativo ? 'Limpar filtros' : 'Cadastrar primeira conta'}</button></div>;
@@ -46,8 +41,8 @@ export default function BoletosList({ noResumo, itens, filtros, onFiltros, meses
     </div>
     <div className="filters"><div className="filter-tabs" role="group" aria-label="Status da conta">{tabs.map(t => <button type="button" key={t.id} className="filter-tab" aria-pressed={filtros.status === t.id} onClick={() => onFiltros({ status: t.id })}>{t.nome}</button>)}</div>
       <div className="filter-row">
-        <div className="field"><label htmlFor="filtro-mes">Mês</label><select id="filtro-mes" value={filtros.mes} disabled={!!(filtros.inicio || filtros.fim)} onChange={e => mudarMes(e.target.value)}><option value="">Todos os meses</option>{meses.map(m => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}</select></div>
-        <div className="field"><label htmlFor="filtro-dia">Dia do vencimento</label><select id="filtro-dia" value={filtros.dia} onChange={e => onFiltros({ dia: e.target.value, inicio: '', fim: '' })}><option value="">Todos os dias</option>{Array.from({ length: diasDoMes(filtros.mes) }, (_, i) => String(i + 1).padStart(2, '0')).map(dia => <option key={dia}>{dia}</option>)}</select></div>
+        <div className="field"><label htmlFor="filtro-mes">Mês</label><select id="filtro-mes" value={filtros.mes} disabled={!!(filtros.inicio || filtros.fim)} onChange={e => onFiltros({ mes: e.target.value })}><option value="">Todos os meses</option>{meses.map(m => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}</select></div>
+        <div className="field"><label htmlFor="filtro-dia">Dia do vencimento</label><input id="filtro-dia" type="date" value={filtros.inicio === filtros.fim ? filtros.inicio : ''} onChange={e => mudarDia(e.target.value)} /></div>
         <div className="field"><label htmlFor="filtro-fornecedor">Fornecedor</label><select id="filtro-fornecedor" value={filtros.fornecedor} onChange={e => onFiltros({ fornecedor: e.target.value })}><option value="">Todos</option>{fornecedores.map(f => <option key={f}>{f}</option>)}</select></div>
         <button ref={buscaBotao} type="button" className={`button-secondary search-toggle ${filtros.busca ? 'is-active' : ''}`} aria-label={buscaAberta ? 'Fechar pesquisa de boletos' : 'Pesquisar boletos'} title="Pesquisar boletos" aria-expanded={buscaAberta} aria-controls="pesquisa-boletos" onClick={() => setBuscaAberta(v => !v)}><Icon name="busca" size={20} /></button>
         <button type="button" className="button-secondary" onClick={() => setExtras(v => !v)} aria-expanded={extras}>Mais filtros</button>
