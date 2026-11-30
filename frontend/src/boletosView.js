@@ -27,12 +27,9 @@ export function filtrarBoletos(boletos, filtros, hoje = dataLocal()) {
   const proximos = somarDias(hoje, 7);
   const termo = buscar(busca).trim();
   return boletos.filter(b => {
-    const focoPrazo = ['vencidos', 'vencendo', 'proximos'].includes(status);
-    if (!focoPrazo) {
-      if (inicio || fim) {
-        if (inicio && b.vencimento < inicio || fim && b.vencimento > fim) return false;
-      } else if (mes && !b.vencimento.startsWith(mes)) return false;
-    }
+    if (inicio || fim) {
+      if (inicio && b.vencimento < inicio || fim && b.vencimento > fim) return false;
+    } else if (mes && !b.vencimento.startsWith(mes)) return false;
     if (status === 'pagos' && b.status !== 'Pago') return false;
     if (status === 'pendentes' && b.status === 'Pago') return false;
     if (status === 'vencidos' && (b.status === 'Pago' || b.vencimento >= hoje)) return false;

@@ -14,10 +14,21 @@ const itens = [
 const filtros = { mes: '2026-10', status: 'todos' };
 const ids = resultado => resultado.map(b => b.id);
 test('prazos abrangem meses anteriores, excluem pagos e respeitam os sete dias', () => {
-  assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, status: 'vencidos' }, hoje)), [1]);
+  assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, mes: '', status: 'vencidos' }, hoje)), [1]);
   assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, status: 'vencendo' }, hoje)), [3]);
   assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, status: 'proximos' }, hoje)), [4]);
   assert.deepEqual(resumoPrazo(itens, hoje), { vencidos: { quantidade: 1, valor: 100 }, vencendo: { quantidade: 1, valor: 300 }, proximos: { quantidade: 1, valor: 400 } });
+});
+test('resumos e atalhos de prazo respeitam os filtros da lista', () => {
+  assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, status: 'vencidos' }, hoje)), []);
+  assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, status: 'proximos', fim: hoje }, hoje)), []);
+  const contexto = { ...filtros, dia: '10', busca: 'silva' };
+  const resultados = filtrarBoletos(itens, contexto, hoje);
+  const resumo = resumoPrazo(resultados, hoje);
+  assert.deepEqual(resumo.vencendo, { quantidade: 1, valor: 300 });
+  assert.deepEqual(resumo.proximos, { quantidade: 0, valor: 0 });
+  assert.deepEqual(filtrarBoletos(itens, { ...contexto, status: 'vencendo' }, hoje), resultados);
+  assert.equal(resumoPrazo(filtrarBoletos(itens, { ...filtros, status: 'pagos' }, hoje), hoje).vencendo.valor, 0);
 });
 test('busca sem acentos, fornecedor e intervalo com apenas um limite', () => {
   assert.deepEqual(ids(filtrarBoletos(itens, { ...filtros, inicio: '2026-09-01', fim: '2026-10-17', busca: 'oleo' }, hoje)), [1]);

@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { formatarData, moeda, selecionaveis } from '../boletosView.js';
 
+function diasDoMes(mes) {
+  if (!mes) return 31;
+  const [ano, numeroMes] = mes.split('-').map(Number);
+  return new Date(ano, numeroMes, 0).getDate();
+}
+
 export function StatusBoleto({ boleto, hoje }) {
   const tipo = boleto.status === 'Pago' ? 'pago' : boleto.vencimento < hoje ? 'vencido' : boleto.vencimento === hoje ? 'hoje' : 'pendente';
   const texto = { pago: 'Pago', vencido: 'Vencido', hoje: 'Vence hoje', pendente: 'Pendente' }[tipo];
@@ -21,15 +27,20 @@ export default function BoletosList({ itens, filtros, onFiltros, meses, forneced
   useEffect(() => { if (checkbox.current) checkbox.current.indeterminate = alguns && !todos; }, [alguns, todos]);
   const tabs = [{ id: 'todos', nome: 'Todos' }, { id: 'pendentes', nome: 'Pendentes' }, { id: 'pagos', nome: 'Pagos' }, { id: 'vencidos', nome: 'Vencidos' }, { id: 'vencendo', nome: 'Hoje' }, { id: 'proximos', nome: 'Próximos 7 dias' }];
   const ativo = filtros.busca || filtros.fornecedor || filtros.dia || filtros.inicio || filtros.fim || filtros.status !== 'todos';
+
+  const mudarMes = mes => {
+    const dia = Number(filtros.dia) > diasDoMes(mes) ? '' : filtros.dia;
+    onFiltros({ mes, dia });
+  };
   const limite = Math.max(1, Math.ceil(totalItens / 25));
   const selecionar = b => <input type="checkbox" aria-label={`Selecionar ${b.fornecedor}, ${moeda(b.valor)}`} checked={selecionados.has(b.id)} onChange={() => onSelecionar(b.id)} disabled={b.status === 'Pago' || carregando || !!erro} />;
   const vazio = <div className="empty-state"><Icon name="busca" size={30} /><h3>{ativo ? 'Nenhum resultado para estes filtros' : 'Nenhuma conta neste período'}</h3><p>{ativo ? 'Tente outro termo ou limpe os filtros para ampliar a busca.' : 'Cadastre um boleto recebido ou uma conta prevista para organizar o financeiro.'}</p><button type="button" className="button-secondary" onClick={ativo ? () => onFiltros({ limpar: true }) : onNovo}>{ativo ? 'Limpar filtros' : 'Cadastrar primeira conta'}</button></div>;
   return <section className="app-section" aria-label="Contas a pagar">
     <div className="section-heading"><div><h2>Contas a pagar</h2><p>Confira os vencimentos e registre os pagamentos.</p></div><div className="actions-row"><button type="button" className="button-secondary" onClick={onCSV}><Icon name="download" size={16} />CSV</button><button type="button" className="button-primary" onClick={onNovo}><Icon name="mais" size={16} />Novo Boleto</button></div></div>
-    <div className="filters"><div className="filter-tabs">{tabs.map(t => <button type="button" key={t.id} className="filter-tab" aria-pressed={filtros.status === t.id} onClick={() => onFiltros({ status: t.id, ...(['vencidos', 'vencendo', 'proximos'].includes(t.id) ? { inicio: '', fim: '', dia: '' } : {}) })}>{t.nome}</button>)}</div>
+    <div className="filters"><div className="filter-tabs">{tabs.map(t => <button type="button" key={t.id} className="filter-tab" aria-pressed={filtros.status === t.id} onClick={() => onFiltros({ status: t.id })}>{t.nome}</button>)}</div>
       <div className="filter-row">
-        <div className="field"><label htmlFor="filtro-mes">Mês</label><select id="filtro-mes" value={filtros.mes} disabled={['vencidos', 'vencendo', 'proximos'].includes(filtros.status) || !!(filtros.inicio || filtros.fim)} onChange={e => onFiltros({ mes: e.target.value })}>{meses.map(m => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}</select></div>
-        <div className="field"><label htmlFor="filtro-dia">Dia do vencimento</label><input id="filtro-dia" type="date" value={filtros.inicio && filtros.inicio === filtros.fim ? filtros.inicio : ''} onChange={e => onFiltros({ inicio: e.target.value, fim: e.target.value, dia: '', ...(e.target.value ? { mes: e.target.value.slice(0, 7) } : {}), status: ['vencidos', 'vencendo', 'proximos'].includes(filtros.status) ? 'todos' : filtros.status })} /></div>
+        <div className="field"><label htmlFor="filtro-mes">Mês</label><select id="filtro-mes" value={filtros.mes} disabled={!!(filtros.inicio || filtros.fim)} onChange={e => mudarMes(e.target.value)}><option value="">Todos os meses</option>{meses.map(m => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}</select></div>
+        <div className="field"><label htmlFor="filtro-dia">Dia do vencimento</label><select id="filtro-dia" value={filtros.dia} onChange={e => onFiltros({ dia: e.target.value, inicio: '', fim: '' })}><option value="">Todos os dias</option>{Array.from({ length: diasDoMes(filtros.mes) }, (_, i) => String(i + 1).padStart(2, '0')).map(dia => <option key={dia}>{dia}</option>)}</select></div>
         <div className="field"><label htmlFor="filtro-fornecedor">Fornecedor</label><select id="filtro-fornecedor" value={filtros.fornecedor} onChange={e => onFiltros({ fornecedor: e.target.value })}><option value="">Todos</option>{fornecedores.map(f => <option key={f}>{f}</option>)}</select></div>
         <button ref={buscaBotao} type="button" className={`button-secondary search-toggle ${filtros.busca ? 'is-active' : ''}`} aria-label={buscaAberta ? 'Fechar pesquisa de boletos' : 'Pesquisar boletos'} title="Pesquisar boletos" aria-expanded={buscaAberta} aria-controls="pesquisa-boletos" onClick={() => setBuscaAberta(v => !v)}><Icon name="busca" size={20} /></button>
         <button type="button" className="button-secondary" onClick={() => setExtras(v => !v)} aria-expanded={extras}>Mais filtros</button>
@@ -38,11 +49,11 @@ export default function BoletosList({ itens, filtros, onFiltros, meses, forneced
         {buscaAberta && <div className="search-field"><Icon name="busca" size={18} /><input ref={buscaInput} type="search" aria-label="Buscar contas por fornecedor, descrição ou código" placeholder="Buscar fornecedor, descrição ou código" value={filtros.busca} onChange={e => onFiltros({ busca: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setBuscaAberta(false); buscaBotao.current?.focus(); } }} /></div>}
       </div>
       {extras && <div className="filter-row" style={{ marginTop: 14 }}>
-        <div className="field"><label htmlFor="filtro-inicio">De</label><input id="filtro-inicio" type="date" value={filtros.inicio} max={filtros.fim || undefined} onChange={e => onFiltros({ inicio: e.target.value })} /></div>
-        <div className="field"><label htmlFor="filtro-fim">Até</label><input id="filtro-fim" type="date" value={filtros.fim} min={filtros.inicio || undefined} onChange={e => onFiltros({ fim: e.target.value })} /></div>
+        <div className="field"><label htmlFor="filtro-inicio">De</label><input id="filtro-inicio" type="date" value={filtros.inicio} max={filtros.fim || undefined} onChange={e => onFiltros({ inicio: e.target.value, dia: '' })} /></div>
+        <div className="field"><label htmlFor="filtro-fim">Até</label><input id="filtro-fim" type="date" value={filtros.fim} min={filtros.inicio || undefined} onChange={e => onFiltros({ fim: e.target.value, dia: '' })} /></div>
         <label className="field-hint"><input type="checkbox" checked={extras && extras === 'colunas'} onChange={e => setExtras(e.target.checked ? 'colunas' : true)} /> Mostrar banco e método</label>
       </div>}
-      <div className="filter-context"><span>{totalItens} {totalItens === 1 ? 'conta encontrada' : 'contas encontradas'}{['vencidos', 'vencendo', 'proximos'].includes(filtros.status) && ' · Todos os meses'}{filtros.busca && ` · Busca: ${filtros.busca}`}{filtros.fornecedor && ` · ${filtros.fornecedor}`}{filtros.inicio && filtros.inicio === filtros.fim && ` · Vencimento: ${formatarData(filtros.inicio)}`}</span>{ativo && <button type="button" className="link-button" onClick={() => onFiltros({ limpar: true })}>Limpar filtros</button>}</div>
+      <div className="filter-context"><span>{totalItens} {totalItens === 1 ? 'conta encontrada' : 'contas encontradas'}{filtros.busca && ` · Busca: ${filtros.busca}`}{filtros.fornecedor && ` · ${filtros.fornecedor}`}{filtros.inicio && filtros.inicio === filtros.fim && ` · Vencimento: ${formatarData(filtros.inicio)}`}</span>{ativo && <button type="button" className="link-button" onClick={() => onFiltros({ limpar: true })}>Limpar filtros</button>}</div>
       {!carregando && !erro && pendentes.length > 0 && <label className="field-hint field-inline" style={{ marginTop: 14 }}><input ref={checkbox} style={{ width: 18, flex: 'none' }} type="checkbox" checked={todos} aria-label="Selecionar pendentes desta página" onChange={() => onSelecionarPagina(itens)} />Selecionar pendentes desta página ({pendentes.length})</label>}
     </div>
     {erro ? <div className="empty-state" role="alert"><Icon name="alerta" size={28} /><h3>Não foi possível carregar as contas</h3><p>{erro}</p><button type="button" className="button-secondary" onClick={onTentar}>Tentar novamente</button></div> : carregando ? <div className="empty-state" role="status">Carregando contas...</div> : !itens.length ? vazio : <>
